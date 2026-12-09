@@ -19,7 +19,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, ErrorState, Spinner } from '@/components/ui/feedback';
 import { controlClass, SelectField } from '@/components/ui/fields';
-import { toast } from '@/components/ui/toastStore';
+import { toast } from '@/lib/toast';
 import { RangeFilter } from '@/components/RangeFilter';
 import { FilterBar } from '@/components/FilterBar';
 import { SessionRow } from '@/components/SessionRow';

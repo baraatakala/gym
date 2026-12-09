@@ -10,7 +10,7 @@ import { ConfirmDialog } from '@/components/ui/Dialog';
 import { ErrorState, PageLoader } from '@/components/ui/feedback';
 import { TextAreaField, TextField } from '@/components/ui/fields';
 import { Badge } from '@/components/ui/Badge';
-import { toast } from '@/components/ui/toastStore';
+import { toast } from '@/lib/toast';
 import { AddExerciseDialog } from './workout/AddExerciseDialog';
 import { Stepper } from './workout/SetEditor';
 import { NotFoundPage } from './NotFoundPage';

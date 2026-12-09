@@ -1,10 +1,11 @@
+import { useSyncExternalStore } from 'react';
 import { CircleAlert, CircleCheck, X } from 'lucide-react';
 import { cx } from '@/lib/cx';
-import { dismissToast, useToasts } from './toastStore';
+import { currentToasts, dismissToast, subscribeToToasts } from '@/lib/toast';
 
 /** Messages after an action: errors stay longer and say how to fix the problem. */
 export function Toaster() {
-  const toasts = useToasts();
+  const toasts = useSyncExternalStore(subscribeToToasts, currentToasts, currentToasts);
   return (
     <div
       aria-live="polite"

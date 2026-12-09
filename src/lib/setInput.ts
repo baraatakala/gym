@@ -3,8 +3,7 @@
  * The database enforces the real limits (weight 0–1000 kg, reps 1–1000); these
  * checks only catch typos before a request is made.
  */
-import type { WorkoutExercise, WorkoutSet } from '@/data/types';
-import type { PreviousPerformance } from '@/data/workouts';
+import type { PreviousPerformance, WorkoutExercise, WorkoutSet } from '@/data/types';
 
 /** Input text for a number: no grouping, at most two decimals. */
 export const toInputText = (value: number) => String(Math.round(value * 100) / 100);

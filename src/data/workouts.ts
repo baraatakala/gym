@@ -14,7 +14,7 @@ import { must, toAppError } from '@/lib/errors';
 import { fetchAll } from '@/lib/fetchAll';
 import type { ISODate } from '@/lib/dates';
 import { invalidateWorkoutData, keys, queryClient } from './queryClient';
-import type { ExpiryReason, SessionStatus, SessionSummary, SetStatus, WorkoutExercise, WorkoutSet } from './types';
+import type { ExpiryReason, PreviousPerformance, SessionStatus, SessionSummary, SetStatus, WorkoutExercise, WorkoutSet } from './types';
 
 type OverviewRow = Views['workout_session_overview']['Row'];
 
@@ -180,17 +180,6 @@ async function fetchSessionLog(sessionId: number): Promise<LoggedSet[]> {
 
 export function useSessionLog(sessionId: number) {
   return useQuery({ queryKey: [...keys.sessionExercises(sessionId), 'log'], queryFn: () => fetchSessionLog(sessionId) });
-}
-
-export interface PreviousSet {
-  setNumber: number;
-  weightKg: number;
-  reps: number;
-}
-export interface PreviousPerformance {
-  sessionId: number;
-  startedAt: string;
-  sets: PreviousSet[];
 }
 
 /** For each exercise, the completed sets of the latest earlier real (non-demo) workout. */

@@ -8,7 +8,7 @@ import { DEMO_FLAG_KEY, useLocalFlag } from '@/hooks/useLocalStorage';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Checkbox, Segmented } from '@/components/ui/fields';
 import { ErrorState, Spinner } from '@/components/ui/feedback';
-import { toast } from '@/components/ui/toastStore';
+import { toast } from '@/lib/toast';
 
 export function SettingsPage() {
   const settings = useSettings();

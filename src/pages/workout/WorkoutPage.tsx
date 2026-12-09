@@ -27,7 +27,7 @@ import { Button, ButtonLink, IconButton } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState, PageLoader } from '@/components/ui/feedback';
 import { TextAreaField, TextField } from '@/components/ui/fields';
-import { toast } from '@/components/ui/toastStore';
+import { toast } from '@/lib/toast';
 import { NotFoundPage } from '../NotFoundPage';
 import { AddExerciseDialog } from './AddExerciseDialog';
 import { ExerciseBlock, type WorkoutActions } from './ExerciseBlock';

@@ -38,7 +38,7 @@ export const router = createBrowserRouter([
               { path: 'plans/:id', element: <PlanEditorPage /> },
               { path: 'exercises', element: <ExercisesPage /> },
               // Charts are only needed here, so they load on demand.
-              { path: 'progress', lazy: async () => ({ Component: (await import('@/pages/ProgressPage')).ProgressPage }) },
+              { path: 'progress', lazy: async () => ({ Component: (await import('@/pages/progress/ProgressPage')).ProgressPage }) },
               { path: 'body-weight', element: <BodyWeightPage /> },
               { path: 'settings', element: <SettingsPage /> },
               { path: '*', element: <NotFoundPage /> },

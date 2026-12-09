@@ -119,3 +119,17 @@ export interface BodyWeightEntry {
   notes: string | null;
   isDemo: boolean;
 }
+
+/** One completed set of an earlier workout, shown as a hint while logging the same exercise. */
+export interface PreviousSet {
+  setNumber: number;
+  weightKg: number;
+  reps: number;
+}
+
+/** The completed sets of the latest earlier real workout with this exercise. */
+export interface PreviousPerformance {
+  sessionId: number;
+  startedAt: string;
+  sets: PreviousSet[];
+}

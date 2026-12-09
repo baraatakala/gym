@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router';
-import { supabase } from '@/lib/supabase';
-import { errorMessage } from '@/lib/errors';
+import { signIn } from '@/auth/actions';
 import { useAuth } from '@/auth/context';
 import { FullScreenLoader } from '@/auth/RequireOwner';
 import { Button } from '@/components/ui/Button';
@@ -24,9 +23,9 @@ export function LoginPage() {
     event.preventDefault();
     setPending(true);
     setError(null);
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const problem = await signIn(email, password);
     setPending(false);
-    if (signInError) setError(errorMessage(signInError));
+    if (problem) setError(problem);
   }
 
   return (

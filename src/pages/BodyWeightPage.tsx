@@ -17,7 +17,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState, Spinner } from '@/components/ui/feedback';
 import { Segmented, TextField } from '@/components/ui/fields';
 import { DemoBadge } from '@/components/ui/Badge';
-import { toast } from '@/components/ui/toastStore';
+import { toast } from '@/lib/toast';
 import { RangeFilter } from '@/components/RangeFilter';
 import { DataTable } from '@/components/DataTable';
 import { ChartFrame } from '@/components/charts/ChartFrame';

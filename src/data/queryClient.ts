@@ -1,6 +1,6 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query';
 import { errorMessage, toAppError } from '@/lib/errors';
-import { toast } from '@/components/ui/toastStore';
+import { toast } from '@/lib/toast';
 
 export const queryClient = new QueryClient({
   // Every failed write is reported once, in plain words. Forms that show the

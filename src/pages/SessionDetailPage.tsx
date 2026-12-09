@@ -14,7 +14,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { ErrorState, PageLoader } from '@/components/ui/feedback';
 import { TextAreaField, TextField } from '@/components/ui/fields';
 import { DemoBadge, SessionStatusBadge } from '@/components/ui/Badge';
-import { toast } from '@/components/ui/toastStore';
+import { toast } from '@/lib/toast';
 import { NotFoundPage } from './NotFoundPage';
 
 export function SessionDetailPage() {

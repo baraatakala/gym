@@ -4,50 +4,33 @@ import { useSetLog } from '@/data/analytics';
 import { usePlans } from '@/data/plans';
 import { useFormatters } from '@/data/settings';
 import type { Dataset } from '@/data/bodyWeight';
-import {
-  breakdown,
-  exerciseHistory,
-  personalRecords,
-  periodSeries,
-  summarize,
-  type BreakdownBy,
-  type ExerciseRecord,
-  type ExerciseSession,
-  type PeriodPoint,
-} from '@/lib/analytics';
-import { addDays, dateInZone, RANGE_PRESETS, type Grain, type ISODate } from '@/lib/dates';
-import { formatKg, formatNumber, formatSet, plural } from '@/lib/format';
+import { breakdown, exerciseHistory, personalRecords, periodSeries, summarize, type BreakdownBy, type ExerciseRecord } from '@/lib/analytics';
+import { addDays, RANGE_PRESETS, type Grain, type ISODate } from '@/lib/dates';
+import { formatKg, formatNumber, plural } from '@/lib/format';
 import { describeRange, resolveRange, type RangeState } from '@/lib/range';
-import { createReport, pdfFileName } from '@/lib/pdf';
 import { errorMessage } from '@/lib/errors';
+import { toast } from '@/lib/toast';
 import { useToday } from '@/hooks/useToday';
 import { DEMO_FLAG_KEY, useLocalFlag } from '@/hooks/useLocalStorage';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, ErrorState, Spinner } from '@/components/ui/feedback';
 import { Segmented, SelectField } from '@/components/ui/fields';
-import { toast } from '@/components/ui/toastStore';
 import { RangeFilter } from '@/components/RangeFilter';
 import { FilterBar } from '@/components/FilterBar';
-import { DataTable, type Column as TableColumn } from '@/components/DataTable';
+import { DataTable } from '@/components/DataTable';
 import { ChartFrame } from '@/components/charts/ChartFrame';
 import { ColumnChart } from '@/components/charts/ColumnChart';
-import { LineChart, type LineSeries } from '@/components/charts/LineChart';
 import { BarList } from '@/components/charts/BarList';
+import { ExerciseProgress } from './ExerciseProgress';
+import { RecordsTable } from './RecordsTable';
+import { saveProgressReport } from './progressReport';
+import { BREAKDOWN_LABEL, METRICS, type Counted, type Metric } from './shared';
 
-type Counted = 'closed' | 'completed';
-type Metric = 'volume' | 'sets' | 'workouts';
-
-const METRICS: Record<Metric, { label: string; value: (p: PeriodPoint) => number; format: (v: number) => string; unit: string }> = {
-  volume: { label: 'Volume', value: (p) => p.volumeKg, format: (v) => formatKg(v, 0), unit: 'kg' },
-  sets: { label: 'Sets done', value: (p) => p.sets, format: (v) => plural(v, 'set'), unit: 'sets' },
-  workouts: { label: 'Workouts', value: (p) => p.workouts, format: (v) => plural(v, 'workout'), unit: 'workouts' },
-};
-
-const BREAKDOWN_LABEL: Record<BreakdownBy, string> = { muscle: 'muscle', exercise: 'exercise', plan: 'plan' };
-
-const dash = '–';
-
+/**
+ * Progress: totals, a trend chart, one exercise over time, a breakdown and personal records, all for the chosen
+ * filters, with a PDF of the same numbers. The calculations are in lib/analytics.ts.
+ */
 export function ProgressPage() {
   const today = useToday();
   const fmt = useFormatters();
@@ -99,67 +82,23 @@ export function ProgressPage() {
   async function exportPdf() {
     setExporting(true);
     try {
-      const report = await createReport({
-        title: 'Progress report',
-        subtitle: filtersText(),
-        generatedAt: fmt.dateTime(Date.now()),
+      await saveProgressReport({
+        filters: filtersText(),
         demo: dataset === 'demo',
+        fmt,
+        today,
+        generatedAt: Date.now(),
+        summary,
+        metric,
+        grain,
+        periods,
+        periodLabel,
+        by,
+        groups,
+        records,
+        selected,
+        history,
       });
-      report.facts([
-        ['Workouts', formatNumber(summary.workouts, 0)],
-        ['Sets done', formatNumber(summary.completedSets, 0)],
-        ['Reps', formatNumber(summary.reps, 0)],
-        ['Volume', formatKg(summary.volumeKg, 0)],
-        ['Training days', formatNumber(summary.trainingDays, 0)],
-        ['Exercises', formatNumber(summary.exercises, 0)],
-        ['Skipped sets', formatNumber(summary.skippedSets, 0)],
-      ]);
-      report.paragraph(
-        'Only completed sets count. Skipped sets are counted separately, and sets never done, open workouts and cancelled workouts are left out. ' +
-          'Volume is weight × reps of loaded exercises; bodyweight exercises add none. Estimated 1RM uses the Epley formula, for loaded sets of 1 to 12 reps.',
-      );
-      report.barChart(
-        `${METRICS[metric].label} per ${grain}`,
-        periods.map((p) => ({ label: periodLabel(p.start), value: METRICS[metric].value(p) })),
-        METRICS[metric].unit,
-      );
-      report.heading(`By ${BREAKDOWN_LABEL[by]}`);
-      report.table(
-        [by === 'muscle' ? 'Muscle' : by === 'exercise' ? 'Exercise' : 'Plan', 'Sets done', 'Reps', 'Volume (kg)', 'Workouts'],
-        groups.map((g) => [g.label, g.sets, g.reps, formatNumber(g.volumeKg, 1), g.workouts]),
-        { numeric: [1, 2, 3, 4] },
-      );
-      report.heading('Personal records');
-      report.table(
-        ['Exercise', 'Heaviest set', 'Best est. 1RM', 'Most reps', 'Best workout\nvolume', 'Workouts', 'Last done'],
-        records.map((r) => [
-          r.name,
-          // Each record on one line and its date on the next, so every cell wraps the same way.
-          r.heaviest ? `${formatSet(r.heaviest.weightKg, r.heaviest.reps, r.isBodyweight)}\n${fmt.calendar(r.heaviest.date)}` : dash,
-          r.bestE1rm ? `${formatKg(r.bestE1rm.e1rmKg, 1)}\n${fmt.calendar(r.bestE1rm.date)}` : dash,
-          r.mostReps ? `${formatSet(r.mostReps.weightKg, r.mostReps.reps, r.isBodyweight)}\n${fmt.calendar(r.mostReps.date)}` : dash,
-          r.bestSessionVolume ? `${formatKg(r.bestSessionVolume.volumeKg, 0)}\n${fmt.calendar(r.bestSessionVolume.date)}` : dash,
-          r.sessions,
-          fmt.calendar(r.lastDate),
-        ]),
-        { numeric: [1, 2, 3, 4, 5, 6], fit: [1, 2, 3, 4, 5, 6] },
-      );
-      if (selected) {
-        report.heading(`${selected.name}, workout by workout`);
-        report.table(
-          ['Date', 'Sets', 'Heaviest set', 'Best est. 1RM (kg)', 'Most reps', 'Volume (kg)'],
-          history.map((h) => [
-            fmt.calendar(h.date),
-            h.sets,
-            h.topWeightKg !== null && h.repsAtTopWeight !== null ? formatSet(h.topWeightKg, h.repsAtTopWeight, selected.isBodyweight) : dash,
-            h.bestE1rmKg !== null ? formatNumber(h.bestE1rmKg, 1) : dash,
-            h.maxReps,
-            h.volumeKg !== null ? formatNumber(h.volumeKg, 1) : dash,
-          ]),
-          { numeric: [1, 2, 3, 4, 5] },
-        );
-      }
-      report.save(pdfFileName('progress', today));
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -376,210 +315,5 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
       {/* Proportional figures: a standalone number reads tighter than tabular digits. */}
       <dd className="text-[34px] leading-none font-bold [font-stretch:72%]">{value}</dd>
     </div>
-  );
-}
-
-function ExerciseProgress({
-  records,
-  selected,
-  history,
-  busy,
-  onSelect,
-}: {
-  records: ExerciseRecord[];
-  selected: ExerciseRecord;
-  history: ExerciseSession[];
-  busy: boolean;
-  onSelect: (id: number) => void;
-}) {
-  const fmt = useFormatters();
-  const bodyweight = selected.isBodyweight;
-  const points = history.map((h) => ({ x: Date.parse(h.startedAt), title: fmt.dayYear(h.startedAt) }));
-  const spanDays = points.length > 1 ? (points[points.length - 1]!.x - points[0]!.x) / 86_400_000 : 0;
-  const tickLabel = (ms: number) => {
-    const date = dateInZone(ms, fmt.timeZone);
-    return spanDays > 300 ? fmt.monthShort(date) : fmt.calendarShort(date);
-  };
-  const series: LineSeries[] = bodyweight
-    ? [{ key: 'reps', name: 'Most reps in a set', color: 'var(--series-1)', values: history.map((h) => h.maxReps) }]
-    : [
-        { key: 'e1rm', name: 'Best est. 1RM', color: 'var(--series-1)', values: history.map((h) => h.bestE1rmKg) },
-        { key: 'top', name: 'Heaviest set', color: 'var(--series-2)', values: history.map((h) => h.topWeightKg) },
-      ];
-
-  return (
-    <ChartFrame
-      title={`${selected.name} over time`}
-      description={
-        bodyweight
-          ? 'Most reps in one set, per workout. Bodyweight exercises have no 1RM estimate.'
-          : 'Per workout: the best estimated 1RM (Epley, sets of 1 to 12 reps) and the heaviest set.'
-      }
-      busy={busy}
-      controls={
-        <SelectField label="Exercise" value={selected.exerciseId} onChange={(e) => onSelect(Number(e.target.value))} fieldClassName="w-72 max-w-full">
-          {records.map((r) => (
-            <option key={r.exerciseId} value={r.exerciseId}>
-              {r.name} ({plural(r.sessions, 'workout')})
-            </option>
-          ))}
-        </SelectField>
-      }
-      table={
-        <DataTable
-          caption={`${selected.name}, workout by workout`}
-          rows={history}
-          rowKey={(h) => h.sessionId}
-          defaultSort={{ key: 'date', direction: 'desc' }}
-          columns={[
-            { key: 'date', header: 'Date', sortValue: (h) => h.startedAt, cell: (h) => fmt.calendar(h.date) },
-            { key: 'sets', header: 'Sets', numeric: true, sortValue: (h) => h.sets, cell: (h) => h.sets },
-            {
-              key: 'top',
-              header: 'Heaviest set',
-              numeric: true,
-              sortValue: (h) => h.topWeightKg,
-              cell: (h) => (h.topWeightKg !== null && h.repsAtTopWeight !== null ? formatSet(h.topWeightKg, h.repsAtTopWeight, bodyweight) : dash),
-            },
-            {
-              key: 'e1rm',
-              header: 'Best est. 1RM',
-              numeric: true,
-              sortValue: (h) => h.bestE1rmKg,
-              cell: (h) => (h.bestE1rmKg !== null ? formatKg(h.bestE1rmKg, 1) : dash),
-            },
-            { key: 'reps', header: 'Most reps', numeric: true, sortValue: (h) => h.maxReps, cell: (h) => h.maxReps },
-            {
-              key: 'volume',
-              header: 'Volume',
-              numeric: true,
-              sortValue: (h) => h.volumeKg,
-              cell: (h) => (h.volumeKg !== null ? formatKg(h.volumeKg, 0) : dash),
-            },
-          ]}
-        />
-      }
-    >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_14rem]">
-        <LineChart
-          label={`${selected.name}: ${series.map((s) => s.name.toLowerCase()).join(' and ')} per workout`}
-          points={points}
-          series={series}
-          formatValue={(v) => (bodyweight ? plural(v, 'rep') : formatKg(v, 1))}
-          formatTick={tickLabel}
-          zeroBased={bodyweight}
-        />
-        <dl className="grid grid-cols-2 content-start gap-x-6 gap-y-4 lg:grid-cols-1">
-          <RecordFact
-            label="Heaviest set"
-            value={selected.heaviest ? formatSet(selected.heaviest.weightKg, selected.heaviest.reps, bodyweight) : null}
-            date={selected.heaviest?.date}
-          />
-          {!bodyweight && (
-            <RecordFact label="Best est. 1RM" value={selected.bestE1rm ? formatKg(selected.bestE1rm.e1rmKg, 1) : null} date={selected.bestE1rm?.date} />
-          )}
-          <RecordFact
-            label="Most reps"
-            value={selected.mostReps ? formatSet(selected.mostReps.weightKg, selected.mostReps.reps, bodyweight) : null}
-            date={selected.mostReps?.date}
-          />
-          {!bodyweight && (
-            <RecordFact
-              label="Best workout volume"
-              value={selected.bestSessionVolume ? formatKg(selected.bestSessionVolume.volumeKg, 0) : null}
-              date={selected.bestSessionVolume?.date}
-            />
-          )}
-        </dl>
-      </div>
-    </ChartFrame>
-  );
-}
-
-function RecordFact({ label, value, date }: { label: string; value: string | null; date?: ISODate }) {
-  const fmt = useFormatters();
-  return (
-    <div className="flex flex-col-reverse justify-end">
-      <dt className="text-[14px] text-ink-2">
-        {label}
-        {date && <span className="block text-[13px]">{fmt.calendar(date)}</span>}
-      </dt>
-      <dd className="text-[22px] leading-tight font-bold [font-stretch:76%]">{value ?? <span className="text-ink-3">None yet</span>}</dd>
-    </div>
-  );
-}
-
-function RecordsTable({ records }: { records: ExerciseRecord[] }) {
-  const fmt = useFormatters();
-  const columns: Array<TableColumn<ExerciseRecord>> = [
-    {
-      key: 'name',
-      header: 'Exercise',
-      sortValue: (r) => r.name,
-      cell: (r) => (
-        <>
-          <span className="font-semibold">{r.name}</span>
-          <span className="block text-[13px] text-ink-2">{r.muscle}</span>
-        </>
-      ),
-    },
-    {
-      key: 'heaviest',
-      header: 'Heaviest set',
-      numeric: true,
-      sortValue: (r) => r.heaviest?.weightKg ?? null,
-      cell: (r) => <RecordCell value={r.heaviest ? formatSet(r.heaviest.weightKg, r.heaviest.reps, r.isBodyweight) : null} date={r.heaviest?.date} />,
-    },
-    {
-      key: 'e1rm',
-      header: 'Best est. 1RM',
-      numeric: true,
-      sortValue: (r) => r.bestE1rm?.e1rmKg ?? null,
-      cell: (r) => <RecordCell value={r.bestE1rm ? formatKg(r.bestE1rm.e1rmKg, 1) : null} date={r.bestE1rm?.date} />,
-    },
-    {
-      key: 'reps',
-      header: 'Most reps',
-      numeric: true,
-      sortValue: (r) => r.mostReps?.reps ?? null,
-      cell: (r) => <RecordCell value={r.mostReps ? formatSet(r.mostReps.weightKg, r.mostReps.reps, r.isBodyweight) : null} date={r.mostReps?.date} />,
-    },
-    {
-      key: 'volume',
-      header: 'Best workout volume',
-      numeric: true,
-      sortValue: (r) => r.bestSessionVolume?.volumeKg ?? null,
-      cell: (r) => <RecordCell value={r.bestSessionVolume ? formatKg(r.bestSessionVolume.volumeKg, 0) : null} date={r.bestSessionVolume?.date} />,
-    },
-    { key: 'sessions', header: 'Workouts', numeric: true, sortValue: (r) => r.sessions, cell: (r) => r.sessions },
-    { key: 'last', header: 'Last done', numeric: true, sortValue: (r) => r.lastDate, cell: (r) => fmt.calendar(r.lastDate) },
-  ];
-  return (
-    <section aria-labelledby="records-title">
-      <h2 id="records-title" className="text-[22px] leading-tight font-bold [font-stretch:80%]">
-        Personal records
-      </h2>
-      <p className="mt-0.5 mb-3 text-[14px] text-ink-2">The best results within the filters above. Select a column heading to sort.</p>
-      <DataTable
-        caption="Personal records per exercise"
-        rows={records}
-        rowKey={(r) => r.exerciseId}
-        columns={columns}
-        defaultSort={{ key: 'name', direction: 'asc' }}
-        minWidth="min-w-[46rem]"
-        stickyFirstColumn
-      />
-    </section>
-  );
-}
-
-function RecordCell({ value, date }: { value: string | null; date?: ISODate }) {
-  const fmt = useFormatters();
-  if (value === null) return <span className="text-ink-3">{dash}</span>;
-  return (
-    <>
-      {value}
-      {date && <span className="block text-[13px] font-normal text-ink-2 [font-variant-numeric:normal]">{fmt.calendar(date)}</span>}
-    </>
   );
 }

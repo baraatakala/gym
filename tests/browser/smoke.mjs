@@ -3,24 +3,43 @@
  * most, in real Chrome against the mocked Supabase in mock-supabase.mjs. Screenshots and exported PDFs are written to
  * tests/browser/.output/ for review.
  *
- *   npm run build && npm run preview      (in another terminal; the build and this check must use the same
- *                                          VITE_SUPABASE_URL, read from the environment or .env.local)
- *   npm run test:browser                  (or: node tests/browser/smoke.mjs [base-url] [check-name-filter])
+ *   npm run build && npm run test:browser          the build in dist/, served the way Vercel serves it
+ *   npm run test:browser -- workout                only the checks whose name contains "workout"
+ *   npm run test:browser -- https://example.app    a deployed copy (its own headers apply)
  *
- * Needs Google Chrome (or CHROME_PATH pointing at a Chromium build). Exits with 1 if any check fails or a page
- * logs an error. See docs/TESTING.md.
+ * No server is needed: the check answers requests for the build itself, with the rewrites and headers of
+ * vercel.json, so every page runs under the production Content Security Policy. The build and this check must use
+ * the same VITE_SUPABASE_URL (from the environment or .env.local). Needs Google Chrome (or CHROME_PATH pointing at a
+ * Chromium build). Exits with 1 if any check fails or a page logs an error. See docs/TESTING.md.
  */
 import { chromium } from 'playwright-core';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fakeSession, installMock, storageKeyFor } from './mock-supabase.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
 const OUT = fileURLToPath(new URL('./.output/', import.meta.url));
-const BASE = process.argv[2] ?? 'http://localhost:4173';
-const ONLY = process.argv[3] ?? '';
+/** Not a real server: requests to this origin are answered from dist/ (see serveBuild). */
+const LOCAL = 'http://gym.localhost';
+const args = process.argv.slice(2);
+const BASE = args.find((a) => /^https?:\/\//.test(a))?.replace(/\/$/, '') ?? LOCAL;
+const ONLY = args.find((a) => !/^https?:\/\//.test(a)) ?? '';
 const PROJECT = projectUrl();
 const STORAGE_KEY = storageKeyFor(PROJECT);
+const VERCEL = JSON.parse(readFileSync(ROOT + 'vercel.json', 'utf8'));
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.map': 'application/json',
+};
 
 function projectUrl() {
   if (process.env.VITE_SUPABASE_URL) return process.env.VITE_SUPABASE_URL;
@@ -34,6 +53,38 @@ function projectUrl() {
   throw new Error('Set VITE_SUPABASE_URL to the URL the build was made with.');
 }
 
+/** vercel.json's sources are regular expressions over the path, such as /assets/(.*). */
+const matches = (source, pathname) => new RegExp(`^${source}$`).test(pathname);
+
+function builtFile(pathname) {
+  const file = join(DIST, decodeURIComponent(pathname));
+  return file.startsWith(DIST) && existsSync(file) && statSync(file).isFile() ? file : null;
+}
+
+/** Serves dist/ the way Vercel does: a file if there is one, else the first matching rewrite, else 404. */
+async function serveBuild(context) {
+  await context.route(`${LOCAL}/**`, (route) => {
+    const { pathname } = new URL(route.request().url());
+    const rewrite = VERCEL.rewrites.find((r) => matches(r.source, pathname));
+    const file = builtFile(pathname) ?? (rewrite ? builtFile(rewrite.destination) : null);
+    const headers = Object.fromEntries(
+      VERCEL.headers.filter((rule) => matches(rule.source, pathname)).flatMap((rule) => rule.headers.map((h) => [h.key.toLowerCase(), h.value])),
+    );
+    if (!file) return route.fulfill({ status: 404, headers, body: 'Not found' });
+    return route.fulfill({
+      status: 200,
+      headers: { ...headers, 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' },
+      body: readFileSync(file),
+    });
+  });
+}
+
+if (BASE === LOCAL) {
+  if (!existsSync(DIST + 'index.html')) throw new Error('No build in dist/. Run npm run build first.');
+  console.log(`Checking the build in dist/ from ${statSync(DIST + 'index.html').mtime.toLocaleString()}.`);
+} else {
+  console.log(`Checking ${BASE}.`);
+}
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
 const results = [];
@@ -54,6 +105,7 @@ async function open({ mobile = true, dark = false, signedIn = true } = {}) {
   if (signedIn) {
     await context.addInitScript(([key, value]) => localStorage.setItem(key, value), [STORAGE_KEY, JSON.stringify(fakeSession(Date.now()))]);
   }
+  if (BASE === LOCAL) await serveBuild(context);
   const state = await installMock(context, { project: PROJECT });
   const page = await context.newPage();
   const problems = [];
@@ -69,8 +121,10 @@ async function check(name, fn, options) {
   const { context, page, state, problems } = await open(options);
   try {
     await fn(page, state);
-    const errors = problems.filter((p) => !p.startsWith('warning'));
-    results.push({ name, status: errors.length ? 'FAIL' : problems.length ? 'WARN' : 'ok', detail: [...new Set(problems)] });
+    // A check that provokes an error on purpose names it in `expected`.
+    const unexpected = problems.filter((p) => !options?.expected?.test(p));
+    const errors = unexpected.filter((p) => !p.startsWith('warning'));
+    results.push({ name, status: errors.length ? 'FAIL' : unexpected.length ? 'WARN' : 'ok', detail: [...new Set(unexpected)] });
   } catch (error) {
     results.push({ name, status: 'FAIL', detail: [error.message.split('\n')[0], ...new Set(problems)] });
     await page.screenshot({ path: `${OUT}${name}-FAILED.png` }).catch(() => {});
@@ -175,6 +229,39 @@ await check('discard', async (page, state) => {
   await go(page, `/history/${completed.id}`);
   assert((await page.getByRole('button', { name: 'Delete', exact: true }).count()) === 0, 'a workout with done sets offers Delete');
 });
+
+await check(
+  'security-headers',
+  async (page) => {
+    const response = await page.goto(BASE + '/');
+    const policy = response.headers()['content-security-policy'] ?? '';
+    assert(policy.includes("default-src 'self'"), 'the page is served without the Content Security Policy');
+    await settle(page);
+    // The policy is enforced: a script injected into the page does not run.
+    const ran = await page.evaluate(() => {
+      const script = document.createElement('script');
+      script.textContent = 'window.cspProbe = true';
+      document.head.append(script);
+      return window.cspProbe === true;
+    });
+    assert(!ran, 'an injected inline script ran');
+  },
+  { expected: /Content Security Policy/ },
+);
+
+await check(
+  'new-version',
+  async (page) => {
+    // After a deployment the previous build's files are gone. A screen loaded on demand then offers a reload.
+    await go(page, '/');
+    await page.route(/\/assets\/ProgressPage-[^/]+\.js$/, (route) => route.fulfill({ status: 404, body: 'Not found' }));
+    await page.getByRole('link', { name: 'Progress' }).first().click();
+    await page.getByRole('heading', { name: 'A new version is ready' }).waitFor();
+    await page.getByRole('button', { name: 'Reload' }).waitFor();
+    await snap(page, 'm-new-version');
+  },
+  { expected: /404|dynamically imported module|ProgressPage/ },
+);
 
 await check('expired-workout', async (page, state) => {
   const expired = state.sessions.find((s) => s.status === 'expired');

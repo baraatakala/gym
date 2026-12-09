@@ -21,7 +21,7 @@ import { PageHeader, SectionTitle } from '@/components/ui/PageHeader';
 import { Badge } from '@/components/ui/Badge';
 import { SessionRow } from '@/components/SessionRow';
 import { StartEmptyWorkout } from '@/components/StartEmptyWorkout';
-import { toast } from '@/components/ui/toastStore';
+import { toast } from '@/lib/toast';
 import { controlClass } from '@/components/ui/fields';
 import { validateWeight } from '@/lib/weightInput';
 import { cx } from '@/lib/cx';

@@ -11,7 +11,7 @@ import { EmptyState, ErrorState, Spinner } from '@/components/ui/feedback';
 import { Checkbox, controlClass, SelectField, TextAreaField, TextField } from '@/components/ui/fields';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Badge } from '@/components/ui/Badge';
-import { toast } from '@/components/ui/toastStore';
+import { toast } from '@/lib/toast';
 import { LibraryTabs } from '@/components/LibraryTabs';
 
 export function ExercisesPage() {

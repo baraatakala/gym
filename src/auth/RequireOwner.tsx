@@ -3,9 +3,11 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { must } from '@/lib/errors';
+import { toast } from '@/lib/toast';
 import { keys } from '@/data/queryClient';
 import { Button } from '@/components/ui/Button';
 import { ErrorState, Spinner } from '@/components/ui/feedback';
+import { signOut } from './actions';
 import { useAuth } from './context';
 
 function FullScreen({ children }: { children: ReactNode }) {
@@ -71,8 +73,9 @@ export function SignOutButton({ className }: { className?: string }) {
       loading={pending}
       onClick={async () => {
         setPending(true);
-        await supabase.auth.signOut();
+        const problem = await signOut();
         setPending(false);
+        if (problem) toast.error(problem);
       }}
     >
       Sign out

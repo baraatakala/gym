@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Ban, Check, ChevronDown, Ellipsis, Pencil, Plus, Undo2 } from 'lucide-react';
-import type { SetStatus, WorkoutExercise, WorkoutSet } from '@/data/types';
-import type { PreviousPerformance } from '@/data/workouts';
+import type { PreviousPerformance, SetStatus, WorkoutExercise, WorkoutSet } from '@/data/types';
 import { useFormatters } from '@/data/settings';
 import { cx } from '@/lib/cx';
 import { formatSet as setText } from '@/lib/format';
