@@ -1,0 +1,181 @@
+# System design
+
+The whole system on one page: what runs where, the data model, the workout lifecycle and its timing rules, the
+security model, how numbers are computed, and the decisions behind them. Front-end code structure is in
+[ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Context
+
+- **One user.** The owner trains alone and is the only person who may read or write the data.
+- **Two devices.** A phone in the gym (fast, one-handed set entry) and a desktop or laptop for review and reports.
+- **One time zone.** Dates, "today", the week and the midnight cut-off follow the tracker's time zone,
+  `Asia/Dubai`, stored in `tracker_settings`. They do not follow the browser's time zone.
+
+## Components
+
+```
+ Phone / desktop browser
+ ┌──────────────────────────────────────┐
+ │ React SPA (static files on Vercel)   │
+ │  - publishable key only              │
+ │  - TanStack Query cache              │
+ └───────┬──────────────────┬───────────┘
+         │ HTTPS            │ HTTPS (JWT of the signed-in user)
+         ▼                  ▼
+ ┌───────────────┐  ┌──────────────────────────────────────────────┐
+ │ Supabase Auth │  │ PostgREST /rest/v1: tables, views, RPCs       │
+ │ email+password│  └───────────────────────┬──────────────────────┘
+ │ sign-up off   │                          ▼
+ └───────────────┘  ┌──────────────────────────────────────────────┐
+                    │ PostgreSQL                                     │
+                    │  public:  tables, SECURITY INVOKER views,      │
+                    │           lifecycle functions, guard triggers  │
+                    │  private: owner allow-list, shared rules       │
+                    │  pg_cron: expire stale workouts every minute   │
+                    └──────────────────────────────────────────────┘
+```
+
+There is no application server. Every rule that protects data is in the database, so it holds for any client,
+including a modified one.
+
+## Data model
+
+| Table | Holds | Notes |
+|---|---|---|
+| `exercises` | The exercise library | `is_bodyweight` (no volume, no 1RM), `is_active` (archived when false). |
+| `workout_plans` | Plans | `is_active` for archiving. Cannot be deleted once a workout references it. |
+| `workout_plan_exercises` | Ordered exercises in a plan | `position`, `planned_sets` 1–20. Saved atomically by `save_workout_plan`. |
+| `workout_sessions` | Workouts | `status`, server-owned timestamps, `title` snapshot (renaming a plan never rewrites history), `is_demo`, `expiry_reason`. |
+| `workout_exercises` | Exercises inside a workout | `status` is derived from its sets by a trigger. |
+| `workout_sets` | Sets | `status` planned / completed / skipped; weight 0–1000 kg (2 decimals) and reps 1–1000 when completed. |
+| `body_weight` | Readings | 20–400 kg, two decimals, never in the future, `is_demo`. |
+| `tracker_settings` | One row | Time zone, time limits (180 / 60 / 30 minutes), `time_format` (12h / 24h). |
+| `private.app_owner` | One row | The only auth user allowed in. Not reachable through the API. |
+
+Read models (views, `security_invoker`, so RLS applies exactly as on the tables):
+
+| View | One row per | Used by |
+|---|---|---|
+| `workout_session_overview` | workout | Today, History, workout header: active time, deadline and reason, set counts, reps, volume, `server_now`. |
+| `workout_set_log` | set | Progress, workout detail: date in the tracker's time zone, volume, estimated 1RM, demo flag. |
+| `exercise_catalog` | exercise | Exercise library: plan and history usage, last performed. |
+| `workout_plan_overview` | plan | Plans: exercise and set counts, workouts started, `has_history`. |
+
+The schema itself is defined only by the files in `supabase/migrations` ([MIGRATIONS.md](MIGRATIONS.md)).
+
+## Workout lifecycle
+
+```
+                start_workout_from_plan / start_empty_workout
+                            │  (refused while another workout is open)
+                            ▼
+      pause_workout_session ┌─────────────┐
+     ┌──────────────────────│ in_progress │◄───────────────┐
+     ▼                      └──────┬──────┘                │ resume_workout_session
+┌─────────┐                        │                       │
+│ paused  │────────────────────────┼───────────────────────┘
+└────┬────┘                        │
+     │            ┌────────────────┼──────────────────┬────────────────────┐
+     │            ▼                ▼                  ▼                    ▼
+     │      ┌───────────┐   ┌───────────┐      ┌──────────┐   (no set done)
+     └─────►│  expired  │   │ completed │      │ cancelled│    row deleted
+   deadline └───────────┘   └───────────┘      └──────────┘
+   passed
+```
+
+- **Start.** Only through `start_workout_from_plan(plan_id)` or `start_empty_workout(title)`, and only when no
+  workout is open. The start time is the server's `now()`; back-dating is impossible. A plan start creates the
+  workout's exercises and their planned sets.
+- **Record.** The app updates `workout_sets` directly (status, weight, reps). Triggers accept the write only while
+  the workout is `in_progress` and not past its deadline, stamp `performed_at` on completion, clear it otherwise, and
+  derive the exercise's status. Exercises are added with `add_exercise_to_workout`.
+- **Remove.** Planned sets, and exercises with no completed set, can be deleted during the workout. Completed sets
+  cannot be deleted. The app only offers removing the last planned set, so set numbers stay contiguous.
+- **Pause and resume.** While paused, every write to the workout's sets and exercises is rejected.
+- **Finish.** `complete_workout_session(id, p_skip_remaining)` needs at least one completed set. If planned sets
+  remain, the call must say `p_skip_remaining => true`, and they are saved as skipped.
+- **Cancel or discard.** `cancel_workout_session(id)` keeps the workout as `cancelled`. While no set is done, the app
+  deletes the workout instead ("Discard"), with its exercises and sets: nothing happened yet, so it is not history.
+  The delete guard allows deleting a workout, open or closed, only while none of its sets is completed.
+- **Closed is closed.** After `completed`, `cancelled` or `expired`, only the title and notes can change. A closed
+  workout with no set done can still be deleted from its page.
+
+## Timing rules
+
+The database stamps every time the app relies on (start, activity, pauses, end, each set's `performed_at`); the
+app never sends one. A set's time can only fall between the workout's start and now.
+
+An open workout ends on its own at the **earliest** of:
+
+| Reason | Deadline | Default |
+|---|---|---|
+| `pause` | paused at + maximum pause | 30 min |
+| `inactivity` | last recorded activity + inactivity limit | 60 min |
+| `max_duration` | start + maximum duration | 180 min |
+| `midnight` | the next midnight in the tracker's time zone | 00:00 Asia/Dubai |
+
+One function, `private.workout_session_deadline`, defines this rule; the overview view, the write guards and the
+expiry job all call it. `expire_stale_workout_sessions()` closes overdue workouts with status `expired` and the
+reason. pg_cron runs it every minute, and the app runs it before loading the open workout. A write that arrives
+after the deadline is rejected even if the job has not run yet.
+
+Active time is wall-clock time minus pauses. The app shows a live clock by applying the offset between `server_now`
+(from the overview view) and the browser's clock, so a wrong device clock does not change the numbers.
+
+## Security model
+
+- **Authentication.** Supabase Auth with email and password. Sign-ups and anonymous sign-ins are disabled. The
+  owner account is created in the dashboard ([SETUP_AUTH.md](SETUP_AUTH.md)).
+- **Authorisation.** `private.app_owner` holds exactly one user id. `private.is_owner()` (the only
+  `SECURITY DEFINER` function, in a schema the API does not expose) compares it with `auth.uid()`. Every public
+  table has one RLS policy per command for `authenticated`, each requiring `is_owner()`.
+- **Everyone else.** A signed-in stranger sees no rows and can change nothing. `anon` has no privileges.
+  `authenticated` has no `TRUNCATE`, `TRIGGER` or `REFERENCES` (TRUNCATE would bypass RLS and row triggers).
+- **Narrow writes.** `tracker_settings` accepts only a `time_format` change. A workout can be deleted only
+  while none of its sets is done.
+- **UI gate.** `is_tracker_owner()` lets the app tell "signed in, but not the owner" apart from a network error. It
+  is a convenience; RLS enforces access.
+- **Front end.** Only the publishable key is shipped. `src/lib/env.ts` refuses `sb_secret_` keys and legacy
+  `service_role` JWTs. The host sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin` and a `Permissions-Policy` that turns off camera,
+  microphone, location, payment and USB.
+
+## How the numbers are computed
+
+| Number | Rule |
+|---|---|
+| Sets done | Sets with status `completed`. Skipped sets are counted separately; planned sets never count. |
+| Volume | weight × reps of completed sets of loaded exercises. Bodyweight exercises add no volume. |
+| Estimated 1RM | Epley, `weight × (1 + reps / 30)`, for completed loaded sets of 1–12 reps with weight above 0; a 1-rep set is its own weight. |
+| Workouts counted | Completed and expired ("ended by a time limit") by default; "Completed only" is a filter. Cancelled and open workouts never count. |
+| Personal records | Computed within the active filters (dates, plan, workouts counted). |
+| Dates | The session's start in the tracker's time zone. |
+
+These rules live in the views and in `src/lib/analytics.ts`, which only sums what the views return. Demo and real
+data are separate datasets that are never combined. The demo switch is stored per device.
+
+## Decisions and trade-offs
+
+| Decision | Why | Consequence |
+|---|---|---|
+| Rules in the database, not the client | One owner, no server, a public repo; any client must be safe. | Triggers and functions are tested with a real Postgres (PGlite). |
+| Read models as views | The screen, the PDF and the tests share one definition of every number. | The UI does arithmetic only on view rows. |
+| `planned_sets` is not changed when a set is added | It is the plan's target; added sets are extra work. | "Sets left" uses remaining planned sets, not `planned_sets`. |
+| Only the last planned set can be removed | Keeps set numbers 1…n without gaps. | Removing a middle set means skipping it. |
+| Pre-filled values are saved only when you tap Done | No phantom data from untouched suggestions. | A skipped set stores no weight or reps. |
+| A workout with no set done is discarded, not cancelled | Nothing happened yet (a plan started by mistake, a test); the same threshold as finishing. | Cancelling keeps a workout as `cancelled` only once a set is done. |
+| Expired workouts count by default | Running out of time is common; the sets were real. | The filter "Completed only" excludes them. |
+| Demo body weight is read-only in the UI | Sample data must stay sample data. | Edit and delete are offered for real readings only. |
+| Bodyweight exercises store added load only | "Weight" on a back extension means the plate you hold. | No volume, no 1RM; records use reps. |
+| Down scripts live in `supabase/rollbacks/` | They are reviewed, versioned and tested like migrations. | The `rollback` column of `supabase_migrations.schema_migrations` stays unused. |
+| Built-in PDF font (Helvetica) | No font download; small reports. | PDFs cover Western European text; other scripts print as "?". |
+| No Content Security Policy yet | A wrong CSP breaks sign-in silently; it must be verified in a browser first. | Listed in [HANDOFF.md](HANDOFF.md#open-items). |
+| One main bundle | React, Supabase, router and Query are needed on every screen. | Progress and the PDF libraries load on demand. |
+| No offline mode | The database is the source of truth for timing; offline sets could not be validated. | Set entry needs a connection. |
+
+## Limits
+
+- Expected data: a few workouts a week for years, so tens of thousands of sets. Lists and analytics read pages of
+  1,000 rows (PostgREST's `max_rows`) and compute in the browser.
+- One open workout at a time, by design.
+- One owner. Supporting more people would need a `user_id` on every table and per-user policies.

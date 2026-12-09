@@ -1,0 +1,7 @@
+# Normalise every text file to LF. SQL function bodies are compared byte-for-byte
+# (whitespace-normalised) against the live database, so CRLF must never sneak in.
+* text=auto eol=lf
+*.sql text eol=lf
+*.png binary
+*.ico binary
+*.woff2 binary

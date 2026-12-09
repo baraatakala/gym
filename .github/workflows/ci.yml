@@ -1,0 +1,37 @@
+# Runs the same checks as `npm run check`, plus the production build, on every push to main and every pull request.
+# The browser smoke check (npm run test:browser) needs Chrome and is run by hand before a release: docs/TESTING.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit and database tests
+        run: npm test
+      - name: Documentation check
+        run: npm run docs:check
+      - name: Production build
+        run: npm run build

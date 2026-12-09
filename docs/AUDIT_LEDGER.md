@@ -1,0 +1,80 @@
+# Audit ledger
+
+Every defect found, how it was fixed, and the test that proves it. Keep IDs stable: code, migrations and tests refer
+to them. Add new findings at the end of the right table, with the next free ID.
+
+Severity: **Critical**: data exposed or destroyed, or the app cannot work. **High**: wrong or lost training
+records, or a limit that can be bypassed. **Medium**: inconsistent data, or a workflow that fails. **Low**: polish
+or maintainability.
+
+## Database audit (2026-12-08)
+
+The original schema was built by hand. Each finding below is reproduced against that original schema in
+`tests/db/audit-baseline.test.ts` (AUD-01 to AUD-17, asserting the faulty behaviour so the finding stays provable)
+and fixed by a migration whose regression test asserts the correct behaviour.
+
+| ID | Severity | Finding (before) | Fix | Regression test | Status |
+|---|---|---|---|---|---|
+| AUD-01 | Critical | RLS was enabled with no policies: a signed-in user could read nothing, so no app could work. Adding a blanket "authenticated" policy would have let any account in. | Single-owner model: `private.app_owner`, `private.is_owner()`, owner-only policies per command. `20261208183211_owner_security_rls` | `security.test.ts`: owner reads every table and view; a signed-in stranger sees no rows | Fixed |
+| AUD-02 | Critical | `anon` and `authenticated` held `TRUNCATE` on every table. TRUNCATE bypasses RLS and row triggers, so anyone with the public key could wipe the data. | Revoked every `anon` privilege, and `TRUNCATE`, `TRIGGER`, `REFERENCES` from `authenticated`. `20261208183211_owner_security_rls` | `security.test.ts`: no API role holds TRUNCATE/TRIGGER/REFERENCES; anon has no access | Fixed |
+| AUD-03 | High | Completing every set did not complete the exercise, so a workout could not be finished without extra client writes; the client could also set any exercise status. | Exercise status is derived from its sets by a trigger and cannot be set against them. `20261208183116_workout_lifecycle_v2` | `workout-lifecycle.test.ts`: status follows the sets; skipping and resuming; manual status refused | Fixed |
+| AUD-04 | Medium | A workout with zero completed sets could be recorded as completed. | Completion needs at least one completed set; otherwise the workout is cancelled. `…lifecycle_v2` | "a workout with nothing recorded cannot be completed" | Fixed |
+| AUD-05 | High | Closed workouts could be silently rewritten (timestamps, status, sets). | Closed workouts are immutable except title and notes. `…lifecycle_v2` | "a closed workout keeps its timing, status and sets" | Fixed |
+| AUD-06 | Medium | A session could be inserted directly with a back-dated start, bypassing the lifecycle. | Direct inserts start now and in progress; completed or demo inserts are refused. `…lifecycle_v2` | "a directly inserted session starts now and in progress" | Fixed |
+| AUD-07 | High | A stale workout could be revived by updating `last_activity_at` directly. | Timing columns change only through the lifecycle functions; stale workouts cannot be revived. `…lifecycle_v2` | "timing columns of an open workout cannot be edited directly"; "a stale workout cannot be revived" | Fixed |
+| AUD-08 | Medium | Deleting a planned set in a stale workout was allowed and revived it (the delete guard ignored the limits). | The delete guard uses the same deadline rule. `…lifecycle_v2` | "nothing can be recorded or deleted in a stale workout" | Fixed |
+| AUD-09 | Medium | Lowering `max_session_minutes` made older, longer workouts impossible to update (even their notes). | The duration limit is checked only when timestamps change. `…lifecycle_v2` | "lowering the maximum duration later does not lock older workouts" | Fixed |
+| AUD-10 | Medium | Without the `tracker_settings` row every time limit silently stopped working. | The deadline rule raises an error when the row is missing. `…lifecycle_v2` | "a missing settings row stops the lifecycle" | Fixed |
+| AUD-11 | Medium | Deleting a plan detached its workout history (`ON DELETE SET NULL`). | Plans referenced by workouts cannot be deleted (archive instead). `20261208182143_data_model_hardening` | "a plan with workout history can be archived but not deleted" | Fixed |
+| AUD-12 | High | A completed set could be deleted during the workout, discarding recorded performance. | Completed sets, and exercises with completed sets, cannot be deleted. `…lifecycle_v2` | "completed sets … cannot be deleted"; "an exercise with completed sets cannot be removed" | Fixed |
+| AUD-13 | Medium | Reordering a plan's exercises failed on the non-deferrable `(plan, position)` unique key. | `save_workout_plan` saves name, notes and the ordered list in one step. `…lifecycle_v2` | "save_workout_plan reorders and replaces a plan's exercises" | Fixed |
+| AUD-14 | Low | Un-completing a set kept its `performed_at`. | Planned and skipped sets never carry `performed_at`. `…lifecycle_v2` | "planned and skipped sets never carry performed_at" | Fixed |
+| AUD-15 | Medium | Renaming a plan renamed every past workout (no title on the session). | Workouts store a title snapshot at start. `…data_model_hardening` | "start_workout_from_plan copies the plan in order and snapshots its name" | Fixed |
+| AUD-16 | Medium | Demonstration data was identified only by free-text notes, which can be edited. | `is_demo` columns, set for the existing demo rows by the migration. `…data_model_hardening` | "the migration flags existing DEMO DATA rows" | Fixed |
+| AUD-17 | Medium | No plausibility limits: a 7,000 kg set or a 0.5 kg body weight was accepted. | Weight 0–1000 kg, reps 1–1000, body weight 20–400 kg, two decimals. `…data_model_hardening` | "a completed set needs weight and reps; implausible values are rejected" | Fixed |
+| AUD-18 | Medium | No way to mark bodyweight exercises, so their volume would be computed as tonnage. | `exercises.is_bodyweight`; views exclude them from volume and 1RM. `…data_model_hardening`, `20261208183141_reporting_views` | "session overview … volume excludes bodyweight exercises"; "set log — volume and estimated 1RM …" | Fixed |
+| AUD-19 | Low | No stored 12h/24h preference, so each device would show times differently. | `tracker_settings.time_format`, the only column the owner can update. `…data_model_hardening`, `…owner_security_rls` | `security.test.ts`: "can change only the time-format preference" | Fixed |
+| AUD-20 | Low | The expiry rule was copied into four functions that could drift apart. | One rule, `private.workout_session_deadline`, used everywhere. `…lifecycle_v2` | "the single deadline rule picks the earliest limit" | Fixed |
+
+## Interface review (2026-12-08)
+
+Found while checking every screen in Chrome at phone (390 × 844) and desktop (1366 × 900) sizes, in light and dark
+mode, against mocked data ([TESTING.md](TESTING.md#browser-check)).
+
+| ID | Severity | Finding | Fix | Status |
+|---|---|---|---|---|
+| UI-01 | Low | The workout header repeated the title and clock right above the large ones. | The header's title and clock appear only after the large ones scroll away. | Fixed |
+| UI-02 | Low | Today showed the running workout twice: the yellow bar and the panel. | The bar is hidden on Today. | Fixed |
+| UI-03 | Medium | Workout detail tables needed sideways scrolling on phones; estimated 1RM and time were cut off. | On phones the estimate and time sit under the result. | Fixed |
+| UI-04 | Medium | The personal-records table squeezed exercise names to one word per line on phones. | Minimum width with sideways scrolling and a pinned exercise column. | Fixed |
+| UI-05 | Low | Line-chart markers overlapped on narrow screens. | A marker on every point only when points are at least 12 px apart; otherwise the end point only. | Fixed |
+| UI-06 | Low | The body-weight list showed every reading, a very long page. | The newest 20, with "Show all". | Fixed |
+| UI-07 | Medium | The plan editor showed the same example note on every exercise, which looked like real data. | No placeholder; the field is labelled "Note (optional)". | Fixed |
+| UI-08 | Low | Filters took a full phone screen on History and Progress. | Dates (and search) stay visible; the rest open from "More filters (n)". | Fixed |
+| UI-09 | Low | The "Completed and time-limited" option was cut off. | Renamed "Completed or timed out", wider control. | Fixed |
+| UI-10 | Medium | Sorting by the last column scrolled the table 4 px, cutting off the first column. | Removed the header buttons' negative margin. | Fixed |
+| UI-11 | Medium | PDF: numeric headers misaligned, reps without thousands separators, record values wrapping mid-number, a page holding only a footnote. | Right-aligned numeric columns including headers, formatted numbers, fitted record columns, notes before the tables. | Fixed |
+| UI-12 | Low | Opening Progress directly logged a React Router warning (no hydrate fallback). | A loader is shown while the page's code arrives. | Fixed |
+| UI-13 | Medium | Today's quick weight entry accepted "1e2" and silently rounded extra decimals. | Shared validation (`lib/weightInput.ts`): plain numbers, 20–400 kg, at most two decimals. | Fixed |
+| UI-14 | Medium | Clearing the date field in the body-weight form threw an error. | Incomplete dates are reported as a field error. | Fixed |
+| UI-15 | Low | Column-chart labels overlapped on narrow screens. | Labels are thinned from the newest backwards until they fit. | Fixed |
+| UI-16 | Low | Today showed the latest weight but no trend. | The change since the oldest reading in the last 30 days, with that reading's date. | Fixed |
+| UI-17 | Medium | History's totals ("N workouts, X sets done") included cancelled workouts' sets, so History and Progress disagreed. | Totals count completed and timed-out workouts only, as on Progress; cancelled ones are listed and noted as "not counted", in the PDF too. | Fixed |
+| UI-18 | Medium | Found in the owner's first real session: a plan started by mistake could never be removed. Only a workout without exercises could be deleted, and a plan start copies its exercises at once, so the test workout stayed in History as cancelled. | Migration `…discard_workouts_with_nothing_done`: a workout can be deleted while none of its sets is done. The live workout offers "Discard workout" until a set is done; a closed workout with no set done has Delete on its page. Approved by the owner on 2026-12-09. | Fixed |
+| UI-19 | Low | History counted a workout that timed out before any set was done; Progress did not. | History's totals count what Progress counts (`listTotals` in `lib/analytics.ts`); such workouts are listed as "with no set done (not counted)". | Fixed |
+
+## Accepted advisor notices
+
+Supabase's advisors report these. They are expected and accepted (checked 2026-12-09, after the owner's first real
+use; `workout_sessions_started_at_idx`, reported as unused on 2026-12-08, is in use now).
+
+| Level | Notice | Object | Why it is accepted |
+|---|---|---|---|
+| INFO | RLS enabled, no policy | `private.app_owner` | Deliberate. The table must not be reachable through the API; only the `SECURITY DEFINER` function `private.is_owner()` reads it, and the `private` schema is not exposed. |
+| INFO | Unused index | `workout_exercises_exercise_id_idx` | Covers the foreign key to `exercises` (deletes and per-exercise history). Keep it. |
+| INFO | Unused index | `workout_sets_performed_at_idx` | Ordering sets by time as history grows. Revisit after a few months of real use. |
+| WARN | Leaked password protection disabled | Auth | A setting, not a schema issue, and only available on Supabase's Pro plan and above. On the Free plan the owner's long, unique password covers it. See [HANDOFF.md](HANDOFF.md#open-items). |
+
+## Open findings
+
+None in the code. Configuration that only the owner can do is listed in [HANDOFF.md](HANDOFF.md#open-items).

@@ -1,0 +1,100 @@
+import { useId } from 'react';
+import { Minus, Plus } from 'lucide-react';
+import { cx } from '@/lib/cx';
+import { stepValue } from '@/lib/setInput';
+
+interface StepperProps {
+  label: string;
+  unit?: string;
+  value: string;
+  onChange: (value: string) => void;
+  step: number;
+  min: number;
+  decimals: boolean;
+  disabled?: boolean;
+  onEnter?: () => void;
+}
+
+/** A large number field with −/+ buttons: most changes need a tap, not a keyboard. */
+export function Stepper({ label, unit, value, onChange, step, min, decimals, disabled, onEnter }: StepperProps) {
+  const id = useId();
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className="text-[13px] font-semibold text-ink-2">
+        {label}
+        {unit && <span className="sr-only"> in {unit}</span>}
+      </label>
+      <div
+        className={cx(
+          'grid h-14 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] overflow-hidden rounded-[10px] border border-line-strong bg-surface',
+          'focus-within:border-ink focus-within:ring-2 focus-within:ring-ink/15',
+          disabled && 'opacity-50',
+        )}
+      >
+        <button
+          type="button"
+          className="flex items-center justify-center text-ink hover:bg-sunken disabled:cursor-not-allowed"
+          aria-label={`${label}: minus ${step}`}
+          disabled={disabled}
+          onClick={() => onChange(stepValue(value, -step, min))}
+        >
+          <Minus className="size-5" aria-hidden />
+        </button>
+        <input
+          id={id}
+          className="num w-full min-w-0 bg-transparent text-center text-[28px] outline-none disabled:cursor-not-allowed"
+          inputMode={decimals ? 'decimal' : 'numeric'}
+          enterKeyHint="done"
+          autoComplete="off"
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && onEnter) {
+              e.preventDefault();
+              onEnter();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="flex items-center justify-center text-ink hover:bg-sunken disabled:cursor-not-allowed"
+          aria-label={`${label}: plus ${step}`}
+          disabled={disabled}
+          onClick={() => onChange(stepValue(value, step, min))}
+        >
+          <Plus className="size-5" aria-hidden />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface SetFieldsProps {
+  weight: string;
+  reps: string;
+  onWeight: (value: string) => void;
+  onReps: (value: string) => void;
+  isBodyweight: boolean;
+  disabled?: boolean;
+  onEnter?: () => void;
+}
+
+export function SetFields({ weight, reps, onWeight, onReps, isBodyweight, disabled, onEnter }: SetFieldsProps) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Stepper
+        label={isBodyweight ? 'Added weight, kg' : 'Weight, kg'}
+        unit="kilograms"
+        value={weight}
+        onChange={onWeight}
+        step={2.5}
+        min={0}
+        decimals
+        disabled={disabled}
+        onEnter={onEnter}
+      />
+      <Stepper label="Reps" value={reps} onChange={onReps} step={1} min={1} decimals={false} disabled={disabled} onEnter={onEnter} />
+    </div>
+  );
+}

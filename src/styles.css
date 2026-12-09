@@ -1,0 +1,167 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/archivo/wdth.css';
+
+/*
+ * Design tokens. "Chalk and iron": a cool light page, deep iron-blue ink, and one
+ * accent, plate yellow, reserved for "now" (the set you are on, the running
+ * workout). Dark mode follows the operating system and has its own validated
+ * steps. Contrast of every text/control pair is checked (docs/DESIGN.md).
+ */
+:root {
+  color-scheme: light;
+  --page: #f4f6f8;
+  --surface: #ffffff;
+  --sunken: #e9edf1;
+  --ink: #17212b;
+  --ink-2: #4d5966;
+  --ink-3: #5f6b77;
+  --on-ink: #ffffff;
+  --line: #d9dfe5;
+  --line-strong: #7c8894;
+  --now: #ffc629;
+  --now-ink: #17212b;
+  --now-soft: #fff4ce;
+  --done: #1b7a4b;
+  --done-soft: #e3f3ea;
+  --on-done: #ffffff;
+  --danger: #b42f27;
+  --danger-soft: #fce6e4;
+  --on-danger: #ffffff;
+  --warn: #8a5600;
+  --warn-soft: #fff0d2;
+  --focus: #17212b;
+  /* Charts (dataviz reference palette, validated on these surfaces) */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --grid: #e3e8ed;
+  --axis: #aeb8c2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #11161c;
+    --surface: #1a2129;
+    --sunken: #0d1116;
+    --ink: #e7ecf1;
+    --ink-2: #a6b1bc;
+    --ink-3: #8d99a5;
+    --on-ink: #11161c;
+    --line: #29323c;
+    --line-strong: #6b7783;
+    --now: #ffc629;
+    --now-ink: #17212b;
+    --now-soft: #3b3216;
+    --done: #4cc38a;
+    --done-soft: #15301f;
+    --on-done: #11161c;
+    --danger: #f26b61;
+    --danger-soft: #3b1b19;
+    --on-danger: #11161c;
+    --warn: #f2b24c;
+    --warn-soft: #3a2c12;
+    --focus: #ffc629;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --grid: #242c35;
+    --axis: #46515c;
+  }
+}
+
+@theme inline {
+  --font-sans: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-on-ink: var(--on-ink);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-now: var(--now);
+  --color-now-ink: var(--now-ink);
+  --color-now-soft: var(--now-soft);
+  --color-done: var(--done);
+  --color-done-soft: var(--done-soft);
+  --color-on-done: var(--on-done);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-on-danger: var(--on-danger);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-grid: var(--grid);
+  --color-axis: var(--axis);
+}
+
+/* Numbers people read mid-set: condensed, heavy, aligned in columns. */
+@utility num {
+  font-stretch: 74%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Page titles: the type itself is the decoration. */
+@utility display {
+  font-stretch: 68%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 0.95;
+}
+
+@layer base {
+  html {
+    background-color: var(--page);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  summary {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+
+  dialog::backdrop {
+    background: rgb(10 14 19 / 0.55);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

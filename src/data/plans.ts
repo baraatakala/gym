@@ -1,0 +1,104 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { supabase } from '@/lib/supabase';
+import { must } from '@/lib/errors';
+import { keys, queryClient } from './queryClient';
+import type { PlanDetail, PlanExercise, PlanSummary } from './types';
+
+async function fetchPlans(): Promise<PlanSummary[]> {
+  const rows = must(await supabase.from('workout_plan_overview').select('*').order('name'));
+  return rows
+    .filter((r) => r.id !== null && r.name !== null)
+    .map((r) => ({
+      id: r.id!,
+      name: r.name!,
+      notes: r.notes,
+      isActive: r.is_active ?? true,
+      exerciseCount: r.exercise_count ?? 0,
+      plannedSetCount: r.planned_set_count ?? 0,
+      sessionCount: r.session_count ?? 0,
+      lastStartedAt: r.last_started_at,
+      hasHistory: r.has_history ?? true,
+    }));
+}
+
+export function usePlans() {
+  return useQuery({ queryKey: keys.plans, queryFn: fetchPlans });
+}
+
+async function fetchPlan(id: number): Promise<PlanDetail | null> {
+  const row = must(
+    await supabase
+      .from('workout_plans')
+      .select('id, name, notes, is_active, items:workout_plan_exercises(exercise_id, planned_sets, notes, position)')
+      .eq('id', id)
+      .maybeSingle(),
+  );
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    notes: row.notes,
+    isActive: row.is_active,
+    exercises: [...row.items]
+      .sort((a, b) => a.position - b.position)
+      .map((i) => ({ exerciseId: i.exercise_id, plannedSets: i.planned_sets, notes: i.notes })),
+  };
+}
+
+export function usePlan(id: number | null) {
+  return useQuery({
+    queryKey: keys.plan(id ?? 0),
+    queryFn: () => fetchPlan(id!),
+    enabled: id !== null,
+  });
+}
+
+const invalidatePlans = (id?: number | null) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.plans }),
+    queryClient.invalidateQueries({ queryKey: keys.exercises }),
+    id ? queryClient.invalidateQueries({ queryKey: keys.plan(id) }) : null,
+  ]);
+
+export interface SavePlanInput {
+  id: number | null;
+  name: string;
+  notes: string;
+  exercises: PlanExercise[];
+}
+
+/** Creates or replaces a plan in one transaction (save_workout_plan). Returns its id. */
+export function useSavePlan() {
+  return useMutation({
+    mutationFn: async (input: SavePlanInput): Promise<number> =>
+      must(
+        await supabase.rpc('save_workout_plan', {
+          // The function takes NULL for a new plan; the generated types do not model nullable arguments.
+          p_plan_id: input.id as number,
+          p_name: input.name,
+          p_notes: input.notes,
+          p_exercises: input.exercises.map((e) => ({ exercise_id: e.exerciseId, planned_sets: e.plannedSets, notes: e.notes ?? '' })),
+        }),
+      ),
+    onSettled: (_data, _error, input) => invalidatePlans(input.id),
+  });
+}
+
+export function useSetPlanActive() {
+  return useMutation({
+    mutationFn: async ({ id, active }: { id: number; active: boolean }) => {
+      must(await supabase.from('workout_plans').update({ is_active: active }).eq('id', id));
+    },
+    onSettled: (_d, _e, { id }) => invalidatePlans(id),
+  });
+}
+
+/** Only plans that were never used can be deleted; the database refuses otherwise. */
+export function useDeletePlan() {
+  return useMutation({
+    mutationFn: async (id: number) => {
+      must(await supabase.from('workout_plans').delete().eq('id', id));
+    },
+    onSettled: () => invalidatePlans(),
+  });
+}

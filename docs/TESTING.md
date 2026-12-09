@@ -1,0 +1,119 @@
+# Testing
+
+Three layers, from fastest to slowest. The first two run on every commit (`npm run check`) and in CI; the browser
+smoke check runs before a release.
+
+| Layer | Tool | Where | What it proves |
+|---|---|---|---|
+| Unit and component | Vitest + jsdom + Testing Library | `src/**/*.test.ts(x)` | Analytics, dates and time zones, formatting, input parsing, error wording, scales, the set entry block, the sortable table. |
+| Database | Vitest + PGlite (PostgreSQL 17 in WebAssembly) | `tests/db/*.test.ts` | Every migration applies; every rollback restores the previous schema; the schema matches production; RLS and grants; the whole workout lifecycle and its time limits; the reporting views; the original defects (AUD-xx). |
+| Browser smoke check | Playwright (`playwright-core`) + installed Chrome | `tests/browser/` | Every screen renders at phone and desktop size, light and dark, against a mocked Supabase; key interactions work; PDFs export. |
+
+## Running
+
+```bash
+npm test                 # unit + database
+npm run test:unit
+npm run test:db          # about a minute: each file builds its own database
+npm run test:watch       # re-run on save
+
+# Browser smoke check: build, serve, then run (two terminals)
+npm run build && npm run preview
+npm run test:browser     # writes screenshots, PDFs and report.txt to tests/browser/.output/
+```
+
+`npm run test:browser -- http://localhost:4173 workout` runs only the checks whose name contains "workout".
+
+## Unit and component tests
+
+Pure functions are tested directly; components only where behaviour matters:
+
+- `lib/analytics.test.ts`: only completed sets count; skipped sets are counted separately; bodyweight sets add no
+  volume and no 1RM; empty weeks are zeros, not gaps; records break ties predictably; rows with missing keys are
+  dropped instead of guessed; History's totals count exactly what Progress counts.
+- `lib/dates.test.ts`: Asia/Dubai calendar dates around midnight, week and month starts, local date-time
+  conversion.
+- `lib/setInput.test.ts`, `lib/small.test.ts`: weight and reps parsing, body-weight validation (range, two
+  decimals, not in the future), the environment check that refuses secret keys, the workout clock, chart scales,
+  date ranges.
+- `lib/errors.test.ts`: database errors become the right sentence.
+- `pages/workout/ExerciseBlock.test.tsx`: done, skipped, current and to-do sets are told apart by text; Done
+  records the pre-filled values with one tap; invalid input is refused with a message; skip and undo; everything is
+  locked while paused.
+- `components/DataTable.test.tsx`: sorting by column, `aria-sort`, empty values last.
+
+## Database tests
+
+`tests/db/harness.ts` builds a fresh PGlite database per test file: `supabase-bootstrap.sql` (roles, `auth.users`,
+`auth.uid()`), then the migrations in order, then `supabase/seed.sql`. Tests switch roles (`anon`, `authenticated`
+with a chosen user id) exactly as PostgREST would.
+
+| File | Covers |
+|---|---|
+| `audit-baseline.test.ts` | AUD-01 to AUD-17 reproduced on the original schema. These assert the faulty behaviour on purpose. |
+| `workout-lifecycle.test.ts` | Starting (plan copy, title snapshot, one open workout, no back-dating), recording sets, derived exercise status, removing sets and exercises, discarding a workout with nothing done, finishing and skipping the rest, pause and resume, immutable history, the four time limits with deterministic clocks, plans, demo flags, the reporting views. |
+| `security.test.ts` | Owner, signed-in stranger and anonymous visitor: what each can read and change; no TRUNCATE; RLS on every table; only one `SECURITY DEFINER` function; pinned `search_path`; trigger functions not callable. |
+| `rollback.test.ts` | Each down script restores the previous fingerprint; the full chain returns to the baseline with data in place and re-applies; the baseline rollback refuses to run on data. |
+| `fingerprint.test.ts` | The migrations rebuild production's schema exactly, before and after the changes. See [MIGRATIONS.md](MIGRATIONS.md#drift-check). |
+
+## Browser check
+
+`tests/browser/smoke.mjs` drives Chrome at 390 × 844 (touch) and 1366 × 900. `tests/browser/mock-supabase.mjs`
+answers every Supabase request inside the browser's network layer with twelve weeks of generated training data, one
+time-limited and one cancelled workout, one demo workout, body-weight readings and a workout in progress. Nothing
+reaches a real project, and no real account is needed.
+
+Checks, each in a fresh browser context:
+
+| Check | Asserts |
+|---|---|
+| `signed-out` | A protected page redirects to the sign-in screen. |
+| `today` | The running workout is shown once (panel, not also the bar). |
+| `workout` | Done records the current set and moves on; a reload keeps the same state; pausing disables every Done button; Finish asks before skipping the remaining sets. |
+| `expired-workout` | Opening a workout that ended on its own shows "This workout has ended" and offers no set entry. |
+| `second-workout` | Every Start button is disabled while a workout runs. |
+| `history` | Demo workouts are hidden; the totals equal the completed and timed-out workouts and mention the cancelled one as not counted. |
+| `progress` | The Workouts total matches the same count (demo, cancelled and open workouts excluded). |
+| `body-weight` | The demo reading is not among real readings; long lists are cut to the newest 20. |
+| `desktop`, `dark` | Desktop layouts, chart readouts on hover, table view and sorting, dark mode. |
+| `pdf-export` | History and Progress export complete PDF files. |
+
+Any page error or console error fails the run. Look through the screenshots after a visual change: the checks
+catch broken behaviour, not every layout problem.
+
+## The brief's test list
+
+Where each required check is covered. "Pending" items need the owner account in production
+([HANDOFF.md](HANDOFF.md#open-items)).
+
+| Area | Check | Covered by |
+|---|---|---|
+| Authentication | Signed-out user cannot open protected screens | Browser `signed-out`; production request with the publishable key refused (see [HANDOFF.md](HANDOFF.md)) |
+| | Owner can sign in and read their data | DB `security.test.ts` (owner); **pending** in production |
+| | Anyone else is denied | DB `security.test.ts` (stranger, anonymous) |
+| Plans | Create, edit, reorder | DB `save_workout_plan` test; plan editor in the browser check |
+| | Start a plan: right exercises and set counts | DB "start_workout_from_plan copies the plan in order" |
+| Workout | Weight and reps, complete, skip a set, skip an exercise | DB "recording sets"; `ExerciseBlock.test.tsx`; browser `workout` |
+| | Pause and resume | DB pause test; browser `workout` |
+| | Cancel; complete | DB "finishing a workout" |
+| | Discard a workout started by mistake | DB "UI-18: a workout with no set done can be discarded…"; a stranger cannot delete one (`security.test.ts`) |
+| | Second workout while one is open | DB "only one workout can be open"; browser `second-workout` |
+| | Invalid and out-of-order operations | DB: implausible values, writes while paused, writes after the deadline, manual status, deleting completed sets |
+| Timing | Inactivity, pause, maximum duration, Dubai midnight | DB "automatic expiry" (four deterministic tests) |
+| | Browser refresh during a workout | Browser `workout` (reload) |
+| | Reopening an expired workout | Browser `expired-workout`; DB "nothing can be recorded or deleted in a stale workout" |
+| History | Completed workouts and set details are accurate | DB reporting-view tests; browser `history`, `workout-detail` |
+| | Closed history cannot be silently changed | DB AUD-05 test |
+| Analytics | Demo data does not contaminate real statistics | Browser `history`, `progress`, `body-weight`; queries filter `is_demo` |
+| | Skipped sets excluded from completed totals | `analytics.test.ts` |
+| | No fabricated results from missing values | `analytics.test.ts` (rows with missing keys dropped; empty periods are zeros) |
+| Body weight | Add, edit, delete | Browser screens; **pending** a live run in production |
+| | Invalid or future values rejected | `small.test.ts` (`validateWeight`); DB range constraint and no-future trigger |
+| Build | Production build | `npm run build` (also in CI) |
+
+## Writing tests
+
+- A bug fix comes with a test that failed before the fix.
+- A database change comes with tests for the new behaviour **and** for what it prevents, in `tests/db`.
+- Keep component tests about behaviour a person would notice: text, roles and labels, not class names.
+- Never point a test at the production project. Use PGlite or the browser mock.

@@ -1,0 +1,270 @@
+/**
+ * Browser smoke check: every screen at phone and desktop size (light and dark), plus the interactions that matter
+ * most, in real Chrome against the mocked Supabase in mock-supabase.mjs. Screenshots and exported PDFs are written to
+ * tests/browser/.output/ for review.
+ *
+ *   npm run build && npm run preview      (in another terminal; the build and this check must use the same
+ *                                          VITE_SUPABASE_URL, read from the environment or .env.local)
+ *   npm run test:browser                  (or: node tests/browser/smoke.mjs [base-url] [check-name-filter])
+ *
+ * Needs Google Chrome (or CHROME_PATH pointing at a Chromium build). Exits with 1 if any check fails or a page
+ * logs an error. See docs/TESTING.md.
+ */
+import { chromium } from 'playwright-core';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { fakeSession, installMock, storageKeyFor } from './mock-supabase.mjs';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const OUT = fileURLToPath(new URL('./.output/', import.meta.url));
+const BASE = process.argv[2] ?? 'http://localhost:4173';
+const ONLY = process.argv[3] ?? '';
+const PROJECT = projectUrl();
+const STORAGE_KEY = storageKeyFor(PROJECT);
+
+function projectUrl() {
+  if (process.env.VITE_SUPABASE_URL) return process.env.VITE_SUPABASE_URL;
+  for (const name of ['.env.local', '.env']) {
+    if (!existsSync(ROOT + name)) continue;
+    const line = readFileSync(ROOT + name, 'utf8')
+      .split(/\r?\n/)
+      .find((l) => l.startsWith('VITE_SUPABASE_URL='));
+    if (line) return line.slice('VITE_SUPABASE_URL='.length).trim();
+  }
+  throw new Error('Set VITE_SUPABASE_URL to the URL the build was made with.');
+}
+
+mkdirSync(OUT, { recursive: true });
+const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
+const results = [];
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+async function open({ mobile = true, dark = false, signedIn = true } = {}) {
+  const context = await browser.newContext({
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1366, height: 900 },
+    isMobile: mobile,
+    hasTouch: mobile,
+    colorScheme: dark ? 'dark' : 'light',
+    timezoneId: 'Asia/Dubai',
+    acceptDownloads: true,
+  });
+  if (signedIn) {
+    await context.addInitScript(([key, value]) => localStorage.setItem(key, value), [STORAGE_KEY, JSON.stringify(fakeSession(Date.now()))]);
+  }
+  const state = await installMock(context, { project: PROJECT });
+  const page = await context.newPage();
+  const problems = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.type() === 'warning') problems.push(`${m.type()}: ${m.text().slice(0, 300)}`);
+  });
+  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  return { context, page, state, problems };
+}
+
+async function check(name, fn, options) {
+  if (ONLY && !name.includes(ONLY)) return;
+  const { context, page, state, problems } = await open(options);
+  try {
+    await fn(page, state);
+    const errors = problems.filter((p) => !p.startsWith('warning'));
+    results.push({ name, status: errors.length ? 'FAIL' : problems.length ? 'WARN' : 'ok', detail: [...new Set(problems)] });
+  } catch (error) {
+    results.push({ name, status: 'FAIL', detail: [error.message.split('\n')[0], ...new Set(problems)] });
+    await page.screenshot({ path: `${OUT}${name}-FAILED.png` }).catch(() => {});
+  } finally {
+    await context.close();
+  }
+}
+
+async function settle(page) {
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(250);
+}
+async function go(page, path) {
+  await page.goto(BASE + path);
+  await settle(page);
+}
+const snap = (page, name, fullPage = false) => page.screenshot({ path: `${OUT}${name}.png`, fullPage });
+const countedWorkouts = (state) => state.sessions.filter((s) => !s.is_demo && (s.status === 'completed' || s.status === 'expired')).length;
+const runningBar = (page) => page.getByText(/In progress, \d+ of \d+ sets done/);
+
+await check(
+  'signed-out',
+  async (page) => {
+    await go(page, '/history');
+    assert(new URL(page.url()).pathname === '/login', `expected a redirect to /login, got ${page.url()}`);
+    await page.getByRole('button', { name: 'Sign in' }).waitFor();
+    await snap(page, 'm-login');
+  },
+  { signedIn: false },
+);
+
+await check('today', async (page) => {
+  await go(page, '/');
+  await page.getByRole('link', { name: 'Return to workout' }).waitFor();
+  assert((await runningBar(page).count()) === 0, 'Today shows the running-workout bar as well as the panel');
+  await snap(page, 'm-today', true);
+});
+
+await check('workout', async (page, state) => {
+  await go(page, `/workout/${state.activeId}`);
+  await snap(page, 'm-workout-top');
+  const current = () => page.getByRole('listitem', { name: /current/ });
+  const before = await current().getAttribute('aria-label');
+  await current().getByRole('button', { name: 'Done', exact: true }).click();
+  await page.waitForTimeout(500);
+  await settle(page);
+  const after = await current().getAttribute('aria-label');
+  assert(before !== after, `the current set did not advance (${before})`);
+
+  // A reload keeps the workout exactly where it was.
+  await page.reload();
+  await settle(page);
+  assert((await current().getAttribute('aria-label')) === after, 'the current set changed after a reload');
+
+  await page.mouse.wheel(0, 420);
+  await page.waitForTimeout(400);
+  await snap(page, 'm-workout-scrolled');
+  await page.mouse.wheel(0, -2000);
+
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await settle(page);
+  await page.getByText('Sets are locked until you resume.').waitFor();
+  for (const button of await page.getByRole('button', { name: 'Done', exact: true }).all()) {
+    assert(await button.isDisabled(), 'a Done button is enabled while paused');
+  }
+  await snap(page, 'm-workout-paused');
+  await page.getByRole('button', { name: 'Resume workout' }).click();
+  await settle(page);
+
+  await page.getByRole('button', { name: 'Finish workout' }).click();
+  await page.getByRole('dialog').waitFor();
+  await snap(page, 'm-workout-finish');
+  await page.getByRole('button', { name: 'Keep training' }).click();
+});
+
+await check('expired-workout', async (page, state) => {
+  const expired = state.sessions.find((s) => s.status === 'expired');
+  await go(page, `/workout/${expired.id}`);
+  await page.getByRole('heading', { name: 'This workout has ended' }).waitFor();
+  assert((await page.getByRole('button', { name: 'Done', exact: true }).count()) === 0, 'an ended workout still offers set entry');
+  await snap(page, 'm-workout-ended');
+});
+
+await check('second-workout', async (page) => {
+  await go(page, '/plans');
+  const starts = await page.getByRole('button', { name: 'Start', exact: true }).all();
+  assert(starts.length > 0, 'no Start buttons on Plans');
+  for (const button of starts) assert(await button.isDisabled(), 'Start is enabled while a workout is running');
+  await snap(page, 'm-plans');
+  await go(page, '/plans/1');
+  await snap(page, 'm-plan-editor', true);
+  await go(page, '/exercises');
+  await snap(page, 'm-exercises');
+});
+
+await check('history', async (page, state) => {
+  await go(page, '/history');
+  assert((await page.getByText('(sample)').count()) === 0, 'demo workouts are shown although demo data is off');
+  const summary = new RegExp(`^${countedWorkouts(state)} workouts, .* volume, plus 1 cancelled \\(not counted\\)$`);
+  assert((await page.getByText(summary).count()) === 1, 'the History totals do not match the counted workouts');
+  assert((await runningBar(page).count()) === 1, 'the running-workout bar is missing on History');
+  await snap(page, 'm-history');
+  await page.getByRole('button', { name: /More filters/ }).click();
+  await snap(page, 'm-history-filters');
+});
+
+await check('workout-detail', async (page, state) => {
+  const id = state.sessions.find((s) => s.status === 'completed' && !s.is_demo).id;
+  await go(page, `/history/${id}`);
+  await page.getByRole('button', { name: 'Export PDF' }).waitFor();
+  await snap(page, 'm-workout-detail', true);
+});
+
+await check('progress', async (page, state) => {
+  await go(page, '/progress');
+  const workouts = await page.locator(`xpath=//dt[normalize-space()='Workouts']/following-sibling::dd[1]`).first().textContent();
+  assert(workouts === String(countedWorkouts(state)), `Progress counts ${workouts} workouts, expected ${countedWorkouts(state)}`);
+  await snap(page, 'm-progress', true);
+  await page.getByRole('button', { name: /More filters/ }).click();
+  await snap(page, 'm-progress-filters');
+  const table = page.getByRole('table', { name: 'Personal records per exercise' });
+  await table.scrollIntoViewIfNeeded();
+  await table.locator('xpath=..').evaluate((el) => (el.scrollLeft = 200));
+  await table.locator('xpath=..').screenshot({ path: `${OUT}m-progress-records-scrolled.png` });
+});
+
+await check('body-weight', async (page, state) => {
+  await go(page, '/body-weight');
+  const demoKg = state.weights.find((w) => w.is_demo).weight_kg;
+  assert((await page.getByText(`${demoKg} kg`, { exact: true }).count()) === 0, 'a demo reading is shown among real readings');
+  await page.getByRole('button', { name: /^Show all \d+$/ }).waitFor();
+  await snap(page, 'm-body-weight', true);
+});
+
+await check('settings', async (page) => {
+  await go(page, '/settings');
+  await snap(page, 'm-settings', true);
+});
+
+await check(
+  'desktop',
+  async (page) => {
+    await go(page, '/');
+    await snap(page, 'd-today');
+    await go(page, '/progress');
+    await snap(page, 'd-progress', true);
+    const charts = page.locator('svg[role="img"]');
+    const column = await charts.nth(0).boundingBox();
+    await page.mouse.move(column.x + column.width * 0.75, column.y + column.height * 0.5);
+    await page.waitForTimeout(150);
+    await charts.nth(0).screenshot({ path: `${OUT}d-progress-column-hover.png` });
+    await charts.nth(1).scrollIntoViewIfNeeded();
+    const line = await charts.nth(1).boundingBox();
+    await page.mouse.move(line.x + line.width * 0.5, line.y + line.height * 0.5);
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${OUT}d-progress-line-hover.png`, clip: { x: line.x - 10, y: line.y - 40, width: line.width + 20, height: line.height + 60 } });
+    await page.getByRole('button', { name: 'Show table' }).first().click();
+    await page.getByRole('button', { name: /Volume \(kg\)/ }).first().click();
+    const section = await page.locator('section').nth(0).boundingBox();
+    await page.screenshot({ path: `${OUT}d-progress-table.png`, clip: { x: section.x - 24, y: section.y, width: section.width + 48, height: 320 } });
+  },
+  { mobile: false },
+);
+
+await check('dark', async (page, state) => {
+  await go(page, `/workout/${state.activeId}`);
+  await snap(page, 'm-workout-dark');
+  await go(page, '/progress');
+  await snap(page, 'm-progress-dark');
+}, { dark: true });
+
+await check(
+  'pdf-export',
+  async (page) => {
+    for (const [path, name] of [
+      ['/history', 'history'],
+      ['/progress', 'progress'],
+    ]) {
+      await go(page, path);
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Export PDF' }).click();
+      const file = `${OUT}${name}.pdf`;
+      await (await download).saveAs(file);
+      const bytes = readFileSync(file);
+      assert(bytes.subarray(0, 5).toString() === '%PDF-' && bytes.length > 5000, `${name}.pdf is not a complete PDF`);
+    }
+  },
+  { mobile: false },
+);
+
+await browser.close();
+const report = results.map((r) => `${r.status.padEnd(4)} ${r.name}${r.detail.length ? `\n       ${r.detail.join('\n       ')}` : ''}`).join('\n');
+writeFileSync(`${OUT}report.txt`, `${report}\n`);
+console.log(report);
+console.log(`\nScreenshots and PDFs: ${OUT}`);
+process.exitCode = results.some((r) => r.status === 'FAIL') ? 1 : 0;

@@ -1,0 +1,19 @@
+{
+  "description": "Production schema fingerprint BEFORE version-controlled migrations (only the baseline existed). Captured with supabase/schema/fingerprint.sql via the Supabase MCP execute_sql tool.",
+  "project_ref": "ehbwuqtkzwloffvbebco",
+  "captured_at": "2026-12-08T15:12:00Z",
+  "migration_version": "20261208150721",
+  "hashes": {
+    "column_privileges": "37a6259cc0c1dae299a7866489dff0bd",
+    "columns": "1e57c85f4bebfe0aee1dbc3a905fde30",
+    "constraints": "eb7f674797f88cae5c5e39634ba31690",
+    "functions": "51ca4df9902a3a7950e3d5d4096dcabf",
+    "indexes": "170b3b10e84158f59925fb52482741ba",
+    "policies": "37a6259cc0c1dae299a7866489dff0bd",
+    "relations": "d440078b7496221f5457cb3f302ea644",
+    "schemas": "313bc0887eee91f7ef5e64035533b205",
+    "table_privileges": "01fbb3dc8af2277dad94be1eecfc8c24",
+    "triggers": "bc7ebd06340b99d7b8d7d408a3568451",
+    "views": "37a6259cc0c1dae299a7866489dff0bd"
+  }
+}

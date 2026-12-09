@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/). Dates are in Asia/Dubai time.
+
+## [Unreleased]
+
+Nothing yet.
+
+## [1.0.0] - 2026-12-09
+
+First version of the app, built on the existing Supabase database after an audit of that database.
+
+### Added
+
+- **Today**: the running workout with its clock and end time, start from a plan or empty, recent workouts, this
+  week's totals, body weight with the 30-day change and a quick log.
+- **Live workout**, mobile first: one-tap set logging with values pre-filled from the last set or the last workout,
+  skip and undo sets, skip exercises, add sets and exercises, pause and resume, finish (optionally skipping what is
+  left), cancel, or discard it while no set is done, rename, notes. The workout ends on its own at its time limit,
+  and the page shows when.
+- **Plans**: create, edit, reorder, set planned sets, archive, delete when unused, start.
+- **Exercise library**: search, filter by muscle, add, edit, archive, delete when unused, bodyweight flag.
+- **History**: filters (dates, status, plan, text), sorting, grouping by month or week, totals that count what
+  Progress counts, workout detail with every set, estimated 1RM and time, rename and notes, PDF export.
+- **Progress**: totals, volume, sets or workouts per week or month, per-exercise trend, breakdown by muscle,
+  exercise or plan, personal records, a table view for every chart, PDF export. Real records only; demo records can
+  be previewed separately.
+- **Body weight**: add, edit and delete readings, trend chart, change over a date range.
+- **Settings**: 12- or 24-hour clock, the workout limits, demo data visibility, sign out.
+- Sign-in for a single owner; installable icons and web manifest.
+- Database migrations under version control, each with a tested down script, and schema fingerprints for drift
+  detection ([docs/MIGRATIONS.md](docs/MIGRATIONS.md)).
+- Tests: unit and component tests, database tests on PGlite, a browser smoke check; CI on GitHub Actions.
+- Documentation in `docs/`.
+
+### Fixed (database, see [docs/AUDIT_LEDGER.md](docs/AUDIT_LEDGER.md))
+
+- AUD-01, AUD-02: no access model (RLS without policies) and `TRUNCATE` open to the public key. Replaced by an
+  owner-only model.
+- AUD-03 to AUD-10, AUD-12 to AUD-14, AUD-20: workout lifecycle defects (exercise status, empty "completed"
+  workouts, rewritable history, back-dating, reviving stale workouts, time-limit edge cases, deleting recorded sets,
+  plan reordering, one deadline rule).
+- AUD-11, AUD-15 to AUD-19: data model gaps (plan deletion detaching history, titles, demo flag, plausibility
+  limits, bodyweight exercises, time format).
+
+### Changed
+
+- A workout with no set done can be deleted, with its exercises and sets (migration
+  `20261209062038_discard_workouts_with_nothing_done`, UI-18). Before, only a workout without exercises could be,
+  so a plan started by mistake stayed in History for good. Workouts with a done set are protected as before.
+- The demonstration workout and body-weight readings are flagged with `is_demo` and kept out of real statistics. No
+  data was deleted.

@@ -1,0 +1,125 @@
+# Architecture
+
+How the front end is built and the conventions that keep it simple. The database side (data model, lifecycle,
+security) is in [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
+
+## Stack
+
+| Concern | Choice |
+|---|---|
+| UI | React 19, TypeScript 6 (strict), Vite 8 |
+| Styling | Tailwind CSS 4 with design tokens as CSS variables (`src/styles.css`, [DESIGN.md](DESIGN.md)) |
+| Routing | React Router 7 (`createBrowserRouter`, data router) |
+| Server state | TanStack Query 5 |
+| Backend client | `@supabase/supabase-js` 2 with generated types (`src/lib/database.types.ts`) |
+| Charts | Hand-written SVG components in `src/components/charts` |
+| PDF | jsPDF + jspdf-autotable, loaded only when an export starts |
+| Icons and font | lucide-react, Archivo variable (self-hosted through `@fontsource-variable`) |
+
+## Layers
+
+```
+pages/        screens: compose components, own page state (filters, dialogs)
+  │
+components/   shared UI: shell, charts, tables, filters, ui/ primitives (no data access)
+  │
+data/         Supabase reads and writes as TanStack Query hooks; maps rows to app types
+  │
+lib/          pure functions: analytics, dates, formatting, validation, scales, PDF, errors
+```
+
+Rules:
+
+- `lib/` has no React and no data access. `lib/supabase.ts` (the client) and `lib/pdf.ts` (which draws a document)
+  are its only side-effecting modules. Everything else is unit-tested directly.
+- Only `data/` talks to Supabase. Pages call hooks such as `useSessions()`, `useUpdateSet()` or `usePlans()`.
+- App types (`data/types.ts`) use camelCase and plain numbers. Rows are mapped once, in `data/`, so a schema rename
+  touches one file.
+- A page file exports components only (the React Refresh lint rule enforces this). Helpers live in `lib/`.
+
+## Data flow
+
+**Reads** come from the database's views (`workout_session_overview`, `workout_set_log`, `exercise_catalog`,
+`workout_plan_overview`) and tables. The views already contain every derived number (active time, deadline, volume,
+estimated 1RM), so the UI never re-implements a business rule. `lib/fetchAll.ts` pages through results 1,000 rows at a
+time.
+
+**Writes** are either lifecycle RPCs (start, pause, resume, finish, cancel, add an exercise, save a plan) or plain
+table writes that database triggers validate (recording a set, renaming, notes, body weight, discarding a workout
+with no set done). If the database refuses,
+the error is mapped to a sentence by `lib/errors.ts`, keyed on constraint names and the messages the guards raise.
+Failed mutations show a toast unless the form shows the error next to the field (`meta: { inlineError: true }`).
+
+**Cache.** All query keys are defined in `data/queryClient.ts` (`keys`). A mutation invalidates every key whose data
+it can change. Defaults: data is fresh for 30 seconds, one retry, never a retry for authorisation errors.
+
+## Authentication flow
+
+```
+main.tsx ── env problem? ──► ConfigErrorScreen (missing values, or a secret key)
+   │
+AuthProvider (Supabase session)
+   │
+router ── /login ──► LoginPage
+   │
+RequireOwner ── no session ──► redirect to /login
+   │           ── not the owner (rpc is_tracker_owner) ──► "This account can’t open the tracker" + sign out
+   ▼
+AppShell (navigation, running-workout bar) ──► pages
+```
+
+## The live workout
+
+`pages/workout/WorkoutPage.tsx` renders one of three things for `/workout/:id`: the live workout, a closed-workout
+notice (expired or cancelled), or a redirect to the history detail (completed).
+
+- **Clock.** `useNow()` ticks once a second. `lib/workoutClock.ts` turns the view's `active_seconds`, `expires_at` and
+  `server_now` into live values using the server-to-browser clock offset.
+- **Expiry.** `ExpiryWatcher` refetches the workout when its deadline passes, so the page switches to the ended state
+  without a reload.
+- **Sets.** `ExerciseBlock` shows done, skipped, current and to-do sets, each in its own style and with text, not
+  colour alone. The current set is pre-filled from the previous set or the last workout (`lib/setInput.ts` parses and
+  validates). Nothing is saved until Done is tapped.
+- **Locking.** While paused, every input and action in the blocks is disabled; the database would refuse the write
+  anyway.
+
+## Analytics and reports
+
+`data/analytics.ts` loads `workout_set_log` and `workout_session_overview` for the chosen dataset (real or demo,
+never both). `lib/analytics.ts` holds pure functions: period buckets (weeks start on Monday, in the tracker's time
+zone), totals, breakdowns by muscle, exercise or plan, per-exercise history and records. `lib/range.ts` resolves date
+range presets and custom ranges.
+
+Charts (`components/charts`) are SVG: `ColumnChart` (periods), `LineChart` (time series), `BarList` (ranked
+breakdowns). Every chart sits in a `ChartFrame` with a "Show table" switch that renders the same data in a
+`DataTable`. Scales come from `lib/scale.ts`, shared with the PDF so the axes match.
+
+`lib/pdf.ts` builds a report (title, filters line, facts, bar chart, tables, notes, page numbers). jsPDF is imported
+dynamically, so it is downloaded only when someone exports.
+
+## Routing
+
+`src/router.tsx` defines the tree. The Progress page is lazy-loaded; the other screens are in the main bundle because
+they are small and used every session. Route errors render `RouteErrorScreen`, which offers a reload when a deployment
+replaced the chunk the browser asked for.
+
+## Time and formatting
+
+- `lib/dates.ts`: calendar dates (`ISODate`) in the tracker's time zone, converting local date-times to instants,
+  week starts.
+- `lib/format.ts`: `createFormatters({ timeZone, hour12 })` returns date and time formatters for the chosen clock;
+  numbers and kilograms use `en-US` grouping (`1,234.5`).
+
+## Testing hooks
+
+Pure modules have unit tests next to them (`*.test.ts`). Components are tested with Testing Library where behaviour
+matters (`ExerciseBlock`, `DataTable`). Database behaviour is tested in `tests/db` against PGlite. See
+[TESTING.md](TESTING.md).
+
+## Adding a screen
+
+1. Add the data hook in `data/` (and its key in `data/queryClient.ts`).
+2. Put any calculation in `lib/` with a unit test.
+3. Create the page in `pages/`, add the route in `router.tsx` and, if it belongs in the navigation, in `NAV` in
+   `components/AppShell.tsx`.
+4. Check it on a phone-sized screen and with dark mode, then update [CHANGELOG.md](../CHANGELOG.md).

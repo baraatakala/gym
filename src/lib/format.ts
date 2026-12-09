@@ -1,0 +1,105 @@
+import { addDays, dateInZone, type ISODate } from './dates';
+
+export interface TimePrefs {
+  timeZone: string;
+  /** From tracker_settings.time_format: '12h' → true. */
+  hour12: boolean;
+}
+
+export type Formatters = ReturnType<typeof createFormatters>;
+
+/** Date/time formatting in the tracker's zone, honouring the 12/24-hour preference. */
+export function createFormatters({ timeZone, hour12 }: TimePrefs) {
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short' });
+  const dayYear = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const dayLong = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const time = new Intl.DateTimeFormat(hour12 ? 'en-US' : 'en-GB', {
+    timeZone,
+    hour: hour12 ? 'numeric' : '2-digit',
+    minute: '2-digit',
+    hour12,
+  });
+  // Calendar dates ('YYYY-MM-DD') carry no zone; render them as-is.
+  const calendar = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+  const calendarShort = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+  const monthYear = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+  const monthShort = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'short', year: '2-digit' });
+
+  const asDate = (value: string | number | Date) => (value instanceof Date ? value : new Date(value));
+  const fromCalendar = (date: ISODate) => new Date(`${date}T00:00:00Z`);
+
+  return {
+    timeZone,
+    hour12,
+    /** "16:05" or "4:05 PM" */
+    time: (value: string | number | Date) => time.format(asDate(value)),
+    /** "Tue 8 Dec" */
+    day: (value: string | number | Date) => day.format(asDate(value)),
+    /** "Tue 8 Dec 2026" */
+    dayYear: (value: string | number | Date) => dayYear.format(asDate(value)),
+    /** "Tuesday 8 December 2026" */
+    dayLong: (value: string | number | Date) => dayLong.format(asDate(value)),
+    /** "Tue 8 Dec 2026, 16:05" */
+    dateTime: (value: string | number | Date) => `${dayYear.format(asDate(value))}, ${time.format(asDate(value))}`,
+    /** "8 Dec 2026" for a calendar date */
+    calendar: (date: ISODate) => calendar.format(fromCalendar(date)),
+    /** "8 Dec" for a calendar date */
+    calendarShort: (date: ISODate) => calendarShort.format(fromCalendar(date)),
+    /** "December 2026" */
+    monthYear: (date: ISODate) => monthYear.format(fromCalendar(date)),
+    /** "Dec 26" */
+    monthShort: (date: ISODate) => monthShort.format(fromCalendar(date)),
+    /** "Today", "Yesterday" or "Tue 8 Dec" for an instant, relative to `now`. */
+    relativeDay: (value: string | number | Date, now: number) => {
+      const date = dateInZone(asDate(value), timeZone);
+      const today = dateInZone(now, timeZone);
+      if (date === today) return 'Today';
+      if (date === addDays(today, -1)) return 'Yesterday';
+      return date.slice(0, 4) === today.slice(0, 4) ? day.format(asDate(value)) : dayYear.format(asDate(value));
+    },
+  };
+}
+
+const numberFormats = new Map<number, Intl.NumberFormat>();
+/** 12,940 / 42.5 — grouping, at most `maxFraction` decimals, no trailing zeros. */
+export function formatNumber(value: number, maxFraction = 1): string {
+  let f = numberFormats.get(maxFraction);
+  if (!f) {
+    f = new Intl.NumberFormat('en-US', { maximumFractionDigits: maxFraction });
+    numberFormats.set(maxFraction, f);
+  }
+  return f.format(value);
+}
+
+/** "42.5 kg" */
+export const formatKg = (value: number, maxFraction = 2) => `${formatNumber(value, maxFraction)} kg`;
+
+/** Stopwatch style: "7:05", "42:07", "1:02:05". */
+export function formatClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
+  return `${h > 0 ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`;
+}
+
+/** Summary style: "45 s", "42 min", "1 h 2 min". */
+export function formatDuration(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds));
+  if (s < 60) return `${s} s`;
+  const minutes = Math.round(s / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/** "1 set" / "3 sets" */
+export const plural = (count: number, one: string, many = `${one}s`) => `${formatNumber(count, 0)} ${count === 1 ? one : many}`;
+
+/** "40 kg × 10"; bodyweight exercises: "12 reps", or "+10 kg × 8" with added load. */
+export function formatSet(weightKg: number, reps: number, isBodyweight: boolean): string {
+  if (isBodyweight) return weightKg > 0 ? `+${formatNumber(weightKg, 2)} kg × ${reps}` : `${reps} reps`;
+  return `${formatNumber(weightKg, 2)} kg × ${reps}`;
+}
