@@ -5,7 +5,8 @@
  *  2. Every docs/*.md file named in code, SQL or tests exists.
  *  3. Every migration has a down script, every down script a migration, and every migration a row in
  *     docs/MIGRATIONS.md.
- *  4. Every finding ID (AUD-xx, UI-xx) used anywhere has a row in docs/AUDIT_LEDGER.md, and no row is duplicated.
+ *  4. Every finding ID (AUD-xx, UI-xx, ENG-xx) used anywhere has a row in docs/AUDIT_LEDGER.md, and no row
+ *     is duplicated.
  *  5. Every `npm run <script>` named in the docs exists in package.json.
  *
  * It cannot tell whether the prose is still true; see docs/WORKFLOW.md.
@@ -92,11 +93,11 @@ for (const r of rollbacks) {
 
 // 4. Finding IDs
 const audit = read('docs/AUDIT_LEDGER.md');
-const rows = [...audit.matchAll(/^\| ((?:AUD|UI)-\d+) \|/gm)].map((m) => m[1]);
+const rows = [...audit.matchAll(/^\| ((?:AUD|UI|ENG)-\d+) \|/gm)].map((m) => m[1]);
 for (const id of new Set(rows.filter((id, i) => rows.indexOf(id) !== i))) problems.push(`docs/AUDIT_LEDGER.md: ${id} has more than one row`);
 const used = new Map();
 for (const file of [...code, ...markdown.filter((f) => f !== 'docs/AUDIT_LEDGER.md')]) {
-  for (const [id] of read(file).matchAll(/\b(?:AUD|UI)-\d{2}\b/g)) if (!used.has(id)) used.set(id, file);
+  for (const [id] of read(file).matchAll(/\b(?:AUD|UI|ENG)-\d{2}\b/g)) if (!used.has(id)) used.set(id, file);
 }
 for (const [id, file] of used) if (!rows.includes(id)) problems.push(`${file}: ${id} is not in docs/AUDIT_LEDGER.md`);
 

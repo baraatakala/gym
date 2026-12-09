@@ -54,7 +54,7 @@ Each finding is explained in [AUDIT_LEDGER.md](AUDIT_LEDGER.md).
 
 ## Adding a migration
 
-1. Create the file: `npm run db:new -- <short_name>` (Supabase CLI), or by hand as
+1. Create the file: `npm run db:new -- <short_name>` (the Supabase CLI is a dev dependency), or by hand as
    `supabase/migrations/<YYYYMMDDHHMMSS>_<short_name>.sql` (UTC time).
 2. Start with a header comment: what changes, why, which finding or feature it serves, and the down script's path.
 3. Write the down script in `supabase/rollbacks/`. It must restore the previous schema exactly; the rollback tests
@@ -64,7 +64,8 @@ Each finding is explained in [AUDIT_LEDGER.md](AUDIT_LEDGER.md).
    has not caught up yet. Everything else must pass.
 6. Apply to production with the MCP `apply_migration` tool (or `supabase db push`). If the tool records a different
    version than your file name, rename the file and its down script to match **before** committing.
-7. Refresh the live fingerprint ([Drift check](#drift-check)) and regenerate types: `npm run db:types`.
+7. Refresh the live fingerprint ([Drift check](#drift-check)) and regenerate types: `npm run db:types` (after
+   `npx supabase login` once per machine), or the MCP `generate_typescript_types` tool.
 8. Update the ledger above, [CHANGELOG.md](../CHANGELOG.md), and any document the change affects. Run `npm run check`.
 
 ## Rolling back

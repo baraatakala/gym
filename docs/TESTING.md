@@ -7,7 +7,7 @@ smoke check runs before a release.
 |---|---|---|---|
 | Unit and component | Vitest + jsdom + Testing Library | `src/**/*.test.ts(x)` | Analytics, dates and time zones, formatting, input parsing, error wording, scales, the set entry block, the sortable table. |
 | Database | Vitest + PGlite (PostgreSQL 17 in WebAssembly) | `tests/db/*.test.ts` | Every migration applies; every rollback restores the previous schema; the schema matches production; RLS and grants; the whole workout lifecycle and its time limits; the reporting views; the original defects (AUD-xx). |
-| Browser smoke check | Playwright (`playwright-core`) + installed Chrome | `tests/browser/` | Every screen renders at phone and desktop size, light and dark, against a mocked Supabase; key interactions work; PDFs export. |
+| Browser smoke check | Playwright (`playwright-core`) + installed Chrome | `tests/browser/` | Every screen renders at phone and desktop size, light and dark, against a mocked Supabase and under the production Content Security Policy; key interactions work; PDFs export. |
 
 ## Running
 
@@ -17,14 +17,13 @@ npm run test:unit
 npm run test:db          # about a minute: each file builds its own database
 npm run test:watch       # re-run on save
 
-# Browser smoke check: build, serve, then run (two terminals)
-npm run build && npm run preview
-npm run test:browser     # writes screenshots, PDFs and report.txt to tests/browser/.output/
+# Browser smoke check: build, then check the build (no server needed)
+npm run build && npm run test:browser    # writes screenshots, PDFs and report.txt to tests/browser/.output/
 ```
 
-`npm run test:browser -- http://localhost:4173 workout` runs only the checks whose name contains "workout". The
-check also runs against a deployed build, for example `npm run test:browser -- https://gym-two-omega-44.vercel.app`: the mock still answers every
-Supabase request inside the browser, so nothing reaches the real project.
+`npm run test:browser -- workout` runs only the checks whose name contains "workout". The check also runs against a
+deployed copy, for example `npm run test:browser -- https://gym-two-omega-44.vercel.app`: the mock still answers
+every Supabase request inside the browser, so nothing reaches the real project, and the site's own headers apply.
 
 ## Unit and component tests
 
@@ -39,6 +38,7 @@ Pure functions are tested directly; components only where behaviour matters:
   decimals, not in the future), the environment check that refuses secret keys, the workout clock, chart scales,
   date ranges.
 - `lib/errors.test.ts`: database errors become the right sentence.
+- `lib/toast.test.ts`: a repeated message shows once, at most three at a time, errors stay longer.
 - `pages/workout/ExerciseBlock.test.tsx`: done, skipped, current and to-do sets are told apart by text; Done
   records the pre-filled values with one tap; invalid input is refused with a message; skip and undo; everything is
   locked while paused.
@@ -60,10 +60,13 @@ with a chosen user id) exactly as PostgREST would.
 
 ## Browser check
 
-`tests/browser/smoke.mjs` drives Chrome at 390 × 844 (touch) and 1366 × 900. `tests/browser/mock-supabase.mjs`
-answers every Supabase request inside the browser's network layer with twelve weeks of generated training data, one
-time-limited and one cancelled workout, one demo workout, body-weight readings and a workout in progress. Nothing
-reaches a real project, and no real account is needed.
+`tests/browser/smoke.mjs` drives Chrome at 390 × 844 (touch) and 1366 × 900. It answers requests for the app from
+`dist/` itself, the way Vercel serves it: the rewrites and headers of `vercel.json` apply, so every page runs under
+the production Content Security Policy, and a policy violation is a console error that fails the run.
+`tests/browser/mock-supabase.mjs` answers every Supabase request inside the browser's network layer with twelve
+weeks of generated training data, one time-limited and one cancelled workout, one demo workout, body-weight readings
+and a workout in progress. Nothing reaches a real project, and no real account is needed. The build and the check
+must use the same `VITE_SUPABASE_URL` (both read `.env.local`).
 
 Checks, each in a fresh browser context:
 
@@ -71,6 +74,8 @@ Checks, each in a fresh browser context:
 |---|---|
 | `signed-out` | A protected page redirects to the sign-in screen. |
 | `today` | The running workout is shown once (panel, not also the bar). |
+| `security-headers` | The page arrives with the Content Security Policy, and a script injected into it does not run. |
+| `new-version` | When a deployment has removed the files the open tab expects, opening Progress offers "A new version is ready" with Reload instead of breaking. |
 | `workout` | Done records the current set and moves on; a reload keeps the same state; pausing disables every Done button; Finish asks before skipping the remaining sets. |
 | `discard` | With no set done, the live workout offers "Discard workout" and confirms before deleting; a closed workout with no set done has Delete on its page, one with a done set does not. |
 | `expired-workout` | Opening a workout that ended on its own shows "This workout has ended" and offers no set entry. |
@@ -81,8 +86,8 @@ Checks, each in a fresh browser context:
 | `desktop`, `dark` | Desktop layouts, chart readouts on hover, table view and sorting, dark mode. |
 | `pdf-export` | History and Progress export complete PDF files. |
 
-Any page error or console error fails the run. Look through the screenshots after a visual change: the checks
-catch broken behaviour, not every layout problem.
+Any page error or console error fails the run, unless a check provokes it on purpose (`expected` in `smoke.mjs`).
+Look through the screenshots after a visual change: the checks catch broken behaviour, not every layout problem.
 
 ## The brief's test list
 
@@ -92,7 +97,7 @@ Where each required check is covered. "Pending" items need the owner account in 
 | Area | Check | Covered by |
 |---|---|---|
 | Authentication | Signed-out user cannot open protected screens | Browser `signed-out`; production request with the publishable key refused (see [HANDOFF.md](HANDOFF.md)) |
-| | Owner can sign in and read their data | DB `security.test.ts` (owner); **pending** in production |
+| | Owner can sign in and read their data | DB `security.test.ts` (owner); in production, the owner's first session (2026-12-08, API and database logs) |
 | | Anyone else is denied | DB `security.test.ts` (stranger, anonymous) |
 | Plans | Create, edit, reorder | DB `save_workout_plan` test; plan editor in the browser check |
 | | Start a plan: right exercises and set counts | DB "start_workout_from_plan copies the plan in order" |
@@ -113,6 +118,7 @@ Where each required check is covered. "Pending" items need the owner account in 
 | Body weight | Add, edit, delete | Browser screens; **pending** a live run in production |
 | | Invalid or future values rejected | `small.test.ts` (`validateWeight`); DB range constraint and no-future trigger |
 | Build | Production build | `npm run build` (also in CI) |
+| Hosting | Security headers, Content Security Policy, a new deployment while the app is open | Browser `security-headers`, `new-version`; every check runs under the policy |
 
 ## Writing tests
 

@@ -169,13 +169,15 @@ data are separate datasets that are never combined. The demo switch is stored pe
 | Bodyweight exercises store added load only | "Weight" on a back extension means the plate you hold. | No volume, no 1RM; records use reps. |
 | Down scripts live in `supabase/rollbacks/` | They are reviewed, versioned and tested like migrations. | The `rollback` column of `supabase_migrations.schema_migrations` stays unused. |
 | Built-in PDF font (Helvetica) | No font download; small reports. | PDFs cover Western European text; other scripts print as "?". |
-| No Content Security Policy yet | A wrong CSP breaks sign-in silently; it must be verified in a browser first. | Listed in [HANDOFF.md](HANDOFF.md#open-items). |
+| A strict Content Security Policy | Scripts, styles, fonts and images only from the app itself; requests only to the app and its Supabase project. An injected script cannot run or send data elsewhere. | The policy lives in `vercel.json` and names the Supabase address; the browser check runs every page under it (ENG-04). |
 | One main bundle | React, Supabase, router and Query are needed on every screen. | Progress and the PDF libraries load on demand. |
 | No offline mode | The database is the source of truth for timing; offline sets could not be validated. | Set entry needs a connection. |
 
 ## Limits
 
 - Expected data: a few workouts a week for years, so tens of thousands of sets. Lists and analytics read pages of
-  1,000 rows (PostgREST's `max_rows`) and compute in the browser.
+  1,000 rows (PostgREST's `max_rows`) and compute in the browser. Progress over a long range reads every set in
+  it: about 20 requests one after another at 20,000 sets. If that becomes slow, the next step is a per-workout,
+  per-exercise summary view, so the browser reads one row where it now reads each set.
 - One open workout at a time, by design.
 - One owner. Supporting more people would need a `user_id` on every table and per-user policies.

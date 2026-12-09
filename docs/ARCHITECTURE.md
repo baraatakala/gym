@@ -19,23 +19,39 @@ security) is in [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
 ## Layers
 
 ```
-pages/        screens: compose components, own page state (filters, dialogs)
+pages/        screens: compose components, own page state (filters, dialogs); a large screen gets a folder
   │
-components/   shared UI: shell, charts, tables, filters, ui/ primitives (no data access)
+components/   shared UI: shell, charts, tables, filters, ui/ primitives; may call data hooks
+hooks/        small React hooks: clocks, today's date, width, local storage
+auth/         the Supabase session, sign-in and sign-out, the owner gate
   │
 data/         Supabase reads and writes as TanStack Query hooks; maps rows to app types
   │
-lib/          pure functions: analytics, dates, formatting, validation, scales, PDF, errors
+lib/          plain functions: analytics, dates, formatting, validation, scales, PDF, errors, messages
 ```
 
-Rules:
+Rules, enforced by ESLint (`eslint.config.js`), so a wrong import fails `npm run lint`:
 
-- `lib/` has no React and no data access. `lib/supabase.ts` (the client) and `lib/pdf.ts` (which draws a document)
-  are its only side-effecting modules. Everything else is unit-tested directly.
-- Only `data/` talks to Supabase. Pages call hooks such as `useSessions()`, `useUpdateSet()` or `usePlans()`.
+- `lib/` has no React and no data access. It may import types from `@/data/types`. `lib/supabase.ts` (the client),
+  `lib/pdf.ts` (which draws a document) and `lib/toast.ts` (the message store) are its only side-effecting modules.
+  Everything else is unit-tested directly.
+- Only `data/` and `auth/` import the Supabase client. Pages and components call hooks such as `useSessions()`,
+  `useUpdateSet()` or `usePlans()`.
+- `data/` never imports UI (`components/`, `auth/`, `hooks/`). It reports failed writes through `lib/toast.ts`.
+- Only the router imports screens from `pages/`.
 - App types (`data/types.ts`) use camelCase and plain numbers. Rows are mapped once, in `data/`, so a schema rename
   touches one file.
-- A page file exports components only (the React Refresh lint rule enforces this). Helpers live in `lib/`.
+- A page file exports components only (the React Refresh lint rule enforces this). Helpers live in `lib/`, or in a
+  `.ts` file beside the page when only that page uses them (`pages/progress/progressReport.ts`).
+
+Conventions:
+
+- Import across folders with the `@/` alias (`@/data/workouts`), within a folder relatively (`./ExerciseBlock`).
+- Prettier formats every source file (`npm run format`; `npm run check` fails on unformatted code). Markdown is
+  wrapped by hand at 120 columns.
+- A source file stops at 450 lines of code (lint rule `max-lines`). Split a large screen by section, as
+  `pages/workout/` (live workout, exercise block, set editor) and `pages/progress/` (page, exercise trend, records,
+  PDF) do.
 
 ## Data flow
 
@@ -95,13 +111,14 @@ breakdowns). Every chart sits in a `ChartFrame` with a "Show table" switch that 
 `DataTable`. Scales come from `lib/scale.ts`, shared with the PDF so the axes match.
 
 `lib/pdf.ts` builds a report (title, filters line, facts, bar chart, tables, notes, page numbers). jsPDF is imported
-dynamically, so it is downloaded only when someone exports.
+dynamically, so it is downloaded only when someone exports. Each screen fills the report with the numbers it shows:
+History in `HistoryPage.tsx`, Progress in `pages/progress/progressReport.ts`.
 
 ## Routing
 
-`src/router.tsx` defines the tree. The Progress page is lazy-loaded; the other screens are in the main bundle because
-they are small and used every session. Route errors render `RouteErrorScreen`, which offers a reload when a deployment
-replaced the chunk the browser asked for.
+`src/router.tsx` defines the tree. The Progress page (`pages/progress/`) is lazy-loaded; the other screens are in the
+main bundle because they are small and used every session. Route errors render `RouteErrorScreen`, which offers a
+reload when a deployment replaced the chunk the browser asked for (the browser check `new-version` proves it).
 
 ## Time and formatting
 
@@ -118,8 +135,12 @@ matters (`ExerciseBlock`, `DataTable`). Database behaviour is tested in `tests/d
 
 ## Adding a screen
 
+The full sequence for any feature, from migration to documentation, is in
+[AGENTS.md](../AGENTS.md#adding-a-feature). For a screen in short:
+
 1. Add the data hook in `data/` (and its key in `data/queryClient.ts`).
 2. Put any calculation in `lib/` with a unit test.
 3. Create the page in `pages/`, add the route in `router.tsx` and, if it belongs in the navigation, in `NAV` in
-   `components/AppShell.tsx`.
-4. Check it on a phone-sized screen and with dark mode, then update [CHANGELOG.md](../CHANGELOG.md).
+   `components/AppShell.tsx`. Load it on demand (`lazy`) if it pulls in a large library.
+4. Add a browser check for it, look at it on a phone-sized screen and in dark mode, then update
+   [CHANGELOG.md](../CHANGELOG.md).

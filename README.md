@@ -25,8 +25,9 @@ statistics, and are labelled wherever they appear.
 
 ## Quick start
 
-Requirements: Node.js 22.13 or newer, npm, and a Supabase project with the migrations in `supabase/migrations`
-applied (the production project already has them).
+Requirements: Node.js 22 (22.13 or later; `package.json` pins the major version), npm, and a Supabase project with
+the migrations in `supabase/migrations` applied (the production project already has them). Google Chrome for the
+browser check.
 
 ```bash
 npm ci
@@ -47,14 +48,16 @@ Use the **publishable** key only. The app refuses to start if it is given a secr
 | `npm run build` | Typecheck, then build the production bundle into `dist/`. |
 | `npm run preview` | Serve the production build locally. |
 | `npm run typecheck` | TypeScript, all projects. |
-| `npm run lint` | ESLint, including the React Hooks and React Compiler rules. |
+| `npm run lint` | ESLint: React Hooks and React Compiler rules, the layer rules (which folder may import which) and a file-size limit. |
+| `npm run format` | Format the code with Prettier. `npm run format:check` only reports. |
 | `npm test` | All tests: unit tests (jsdom) and database tests (PGlite, a real PostgreSQL in WebAssembly). |
 | `npm run test:unit` | Unit and component tests only. |
 | `npm run test:db` | Database tests only: migrations, rollbacks, security, workout lifecycle, schema drift. |
+| `npm run test:browser` | Browser smoke check of the build in `dist/` (run `npm run build` first; needs Chrome). |
 | `npm run docs:check` | Check that the docs and the code still agree (links, migration ledger, audit IDs). |
-| `npm run check` | typecheck + lint + all tests + docs check. Run before every commit. |
-| `npm run db:new -- <name>` | Create a new migration file (needs the Supabase CLI). |
-| `npm run db:types` | Regenerate `src/lib/database.types.ts` from the production schema (needs the Supabase CLI, logged in). |
+| `npm run check` | typecheck + lint + formatting + all tests + docs check. Run before every commit. |
+| `npm run db:new -- <name>` | Create a new migration file (Supabase CLI, installed as a dev dependency). |
+| `npm run db:types` | Regenerate `src/lib/database.types.ts` from the production schema (run `npx supabase login` once first). |
 
 ## Project layout
 
@@ -65,14 +68,16 @@ src/
   data/         Supabase queries and mutations (TanStack Query hooks), row → app type mapping
   hooks/        small React hooks (clock, width, local storage)
   lib/          pure logic: analytics, dates, formatting, validation, PDF, scales
-  pages/        one file per screen; pages/workout/ holds the live workout
+  pages/        one file per screen; larger screens get a folder (pages/workout/, pages/progress/)
 supabase/
   migrations/   forward migrations, applied in order
   rollbacks/    one hand-written undo script per migration
   schema/       schema fingerprints used to detect drift
   seed.sql      catalogue for local and test databases
 tests/db/       database tests (PGlite)
+tests/browser/  browser smoke check and the Supabase mock
 scripts/        icon generator, docs check
+.github/        CI workflow
 docs/           architecture, system design, workflow, migrations, audit, testing, design, handoff
 ```
 
@@ -90,7 +95,7 @@ docs/           architecture, system design, workflow, migrations, audit, testin
 | [docs/TESTING.md](docs/TESTING.md) | You write or run tests, or check the app in a browser. |
 | [docs/DESIGN.md](docs/DESIGN.md) | You change the look: tokens, type, set states, chart rules, contrast. |
 | [CHANGELOG.md](CHANGELOG.md) | You want to know what changed and when. |
-| [AGENTS.md](AGENTS.md) | You are an AI agent (or a person) working in this repository: the rules. |
+| [AGENTS.md](AGENTS.md) | You are an AI agent (or a person) working in this repository: the rules, how to add a feature, the definition of done. `CLAUDE.md` loads it for Claude Code. |
 
 ## Deployment
 
@@ -98,12 +103,13 @@ Live at <https://gym-two-omega-44.vercel.app> (sign-in required).
 
 The app is a static single-page app. `vercel.json` configures Vercel: `npm run build`, output `dist/`, every route
 falls back to `index.html` while missing files under `/assets/` still return 404, hashed assets are cached for a year,
-and basic security headers are set. The two `VITE_SUPABASE_*` variables must be set in the hosting project. See
-[docs/WORKFLOW.md](docs/WORKFLOW.md#releasing).
+and security headers are set, including a strict Content Security Policy. The two `VITE_SUPABASE_*` variables must
+be set in the hosting project. See [docs/WORKFLOW.md](docs/WORKFLOW.md#releasing).
 
 ## Security in one paragraph
 
 Row Level Security is on for every table, and each policy admits exactly one user: the owner registered in
 `private.app_owner`. Anyone else who signs in sees no rows; anonymous visitors have no privileges at all. The
 front end holds only the publishable key. Workout rules live in database triggers and functions, so a modified
-client cannot rewrite closed history or bypass the time limits. Details: [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md#security-model).
+client cannot rewrite closed history or bypass the time limits. Details:
+[docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md#security-model).

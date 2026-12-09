@@ -5,13 +5,34 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.1.0] - 2026-12-09
+
+Maintenance release after an engineering review (ENG-01 to ENG-05 in
+[docs/AUDIT_LEDGER.md](docs/AUDIT_LEDGER.md#engineering-review-2026-12-09)). Nothing changes in how the app looks or
+works, apart from UI-20.
+
 ### Added
 
+- A strict Content Security Policy for the hosted app (ENG-04).
 - `robots.txt`: search engines are asked not to crawl this private app.
+- `AGENTS.md`: the steps for adding a feature and a definition of done for every change. `CLAUDE.md` loads it, with
+  notes for Claude Code.
+- Prettier: `npm run format`, and a formatting check in `npm run check` and CI (ENG-02).
+- Browser checks `security-headers` and `new-version` (a deployment while the app is open).
 
 ### Changed
 
+- The linter enforces the layers and stops a source file at 450 lines (ENG-01, ENG-03). The Progress page is split
+  into `pages/progress/`; sign-in and sign-out live in `auth/actions.ts`, messages in `lib/toast.ts`.
+- The browser check serves the build itself with `vercel.json`'s rewrites and headers; no preview server (ENG-05).
 - Production builds use Node.js 22, the version CI tests on (`engines`: `>=22.13 <23`).
+- The Supabase CLI is a dev dependency, pinned to 3.5.0.
+
+### Fixed
+
+- Signing out without a connection now says why it did not work, instead of doing nothing (UI-20).
 
 ## [1.0.0] - 2026-12-09
 

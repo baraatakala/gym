@@ -62,6 +62,20 @@ mode, against mocked data ([TESTING.md](TESTING.md#browser-check)).
 | UI-17 | Medium | History's totals ("N workouts, X sets done") included cancelled workouts' sets, so History and Progress disagreed. | Totals count completed and timed-out workouts only, as on Progress; cancelled ones are listed and noted as "not counted", in the PDF too. | Fixed |
 | UI-18 | Medium | Found in the owner's first real session: a plan started by mistake could never be removed. Only a workout without exercises could be deleted, and a plan start copies its exercises at once, so the test workout stayed in History as cancelled. | Migration `…discard_workouts_with_nothing_done`: a workout can be deleted while none of its sets is done. The live workout offers "Discard workout" until a set is done; a closed workout with no set done has Delete on its page. Approved by the owner on 2026-12-09. | Fixed |
 | UI-19 | Low | History counted a workout that timed out before any set was done; Progress did not. | History's totals count what Progress counts (`listTotals` in `lib/analytics.ts`); such workouts are listed as "with no set done (not counted)". | Fixed |
+| UI-20 | Low | Found in the engineering review (2026-12-09): signing out without a connection failed silently. The button stopped spinning and the session stayed, with no word why. | `auth/actions.ts` returns the reason, and the button shows it as a message. | Fixed |
+
+## Engineering review (2026-12-09)
+
+How safely the code can be changed: layers, file sizes, formatting, the hosting configuration and the test setup.
+Asked for by the owner after the first release, so that new features do not cause problems later.
+
+| ID | Severity | Finding | Fix | Check | Status |
+|---|---|---|---|---|---|
+| ENG-01 | Low | The layer rules were only written down, and already broken in three places: the sign-in page called Supabase directly, the data layer imported the message store from the UI folder, and a `lib/` module took a type from a data hook file. Nothing stopped the next one. | Sign-in and sign-out moved to `auth/actions.ts`, the message store to `lib/toast.ts`, the type to `data/types.ts`. ESLint (`no-restricted-imports`) refuses any import that breaks the layers. | `npm run lint`; a deliberate wrong import in each layer was refused | Fixed |
+| ENG-02 | Low | No formatter, and the indentation had already drifted (the History and Progress filter blocks). | Prettier with the style the code already used; `npm run check` and CI fail on unformatted code. | `npm run format:check` | Fixed |
+| ENG-03 | Low | The Progress page had grown to 557 lines: the screen, three sections and the PDF report in one file. | Split into `pages/progress/` (page, exercise trend, records table, PDF report, shared labels). ESLint `max-lines` stops any source file at 450 lines of code. | `npm run lint`; browser `progress`, `pdf-export` | Fixed |
+| ENG-04 | Low | No Content Security Policy: defence in depth was missing, so an injected script could have run and sent data anywhere. | A strict policy in `vercel.json`: scripts, styles, fonts and images from the app only, requests only to the app and its Supabase project. No `'unsafe-inline'` was needed. | Browser `security-headers`; every browser check runs under the policy | Fixed |
+| ENG-05 | Low | The browser check needed a preview server started by hand in a second terminal, so it could test a stale build, and it ignored `vercel.json` (rewrites, headers). | The check serves `dist/` itself with the rewrites and headers of `vercel.json`: `npm run build && npm run test:browser` is the whole procedure. | `npm run test:browser` | Fixed |
 
 ## Accepted advisor notices
 
