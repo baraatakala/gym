@@ -57,9 +57,11 @@ Never change production by hand in the dashboard. Never drop, delete or loosen a
 The app is hosted on Vercel (project `gym`, team "baraatakala's projects") from the GitHub repository
 `baraatakala/gym`.
 
-- **Production URL**: recorded here after the first deployment.
-- **Production**: every push to `main` builds and deploys. Vercel runs `npm run build` on Node.js 22.x (project
-  setting, the same major version as CI) and serves `dist/` (`vercel.json`).
+- **Production URL**: <https://gym-two-omega-44.vercel.app>. It is the only public address; the team, branch and per-deployment
+  addresses (`*-baraatakalas-projects.vercel.app`) ask for a Vercel sign-in (Vercel's standard deployment protection).
+- **Production**: every push to `main` builds and deploys. Vercel runs `npm run build` on Node.js 22, the major
+  version CI tests on (`engines` in `package.json` is `>=22.13 <23`; without the upper bound Vercel ignores the
+  project setting and builds on its newest major), and serves `dist/` (`vercel.json`).
 - **Previews**: every pull request gets its own preview URL. Previews use the same Supabase project, so treat them
   like production.
 - **Environment variables** (Vercel → Project → Settings → Environment Variables), for Production and Preview:

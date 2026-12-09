@@ -22,7 +22,9 @@ npm run build && npm run preview
 npm run test:browser     # writes screenshots, PDFs and report.txt to tests/browser/.output/
 ```
 
-`npm run test:browser -- http://localhost:4173 workout` runs only the checks whose name contains "workout".
+`npm run test:browser -- http://localhost:4173 workout` runs only the checks whose name contains "workout". The
+check also runs against a deployed build, for example `npm run test:browser -- https://gym-two-omega-44.vercel.app`: the mock still answers every
+Supabase request inside the browser, so nothing reaches the real project.
 
 ## Unit and component tests
 
@@ -70,6 +72,7 @@ Checks, each in a fresh browser context:
 | `signed-out` | A protected page redirects to the sign-in screen. |
 | `today` | The running workout is shown once (panel, not also the bar). |
 | `workout` | Done records the current set and moves on; a reload keeps the same state; pausing disables every Done button; Finish asks before skipping the remaining sets. |
+| `discard` | With no set done, the live workout offers "Discard workout" and confirms before deleting; a closed workout with no set done has Delete on its page, one with a done set does not. |
 | `expired-workout` | Opening a workout that ended on its own shows "This workout has ended" and offers no set entry. |
 | `second-workout` | Every Start button is disabled while a workout runs. |
 | `history` | Demo workouts are hidden; the totals equal the completed and timed-out workouts and mention the cancelled one as not counted. |

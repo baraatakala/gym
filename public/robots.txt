@@ -1,0 +1,3 @@
+# A private, single-owner app: nothing here for search engines.
+User-agent: *
+Disallow: /

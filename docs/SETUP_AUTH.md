@@ -43,7 +43,7 @@ The table accepts one row only. Keep the owner's email out of the repository: th
 
 Dashboard → **Authentication** → **URL Configuration**:
 
-- **Site URL**: the production address of the app (the Vercel URL, or your own domain).
+- **Site URL**: the production address of the app, <https://gym-two-omega-44.vercel.app> (or your own domain later).
 - **Redirect URLs**: the same address, and `http://localhost:5173` for local development.
 
 Password sign-in does not use redirects, but emails sent by Supabase (for example a password recovery link) point
@@ -51,8 +51,8 @@ to the Site URL, so it must not stay at `localhost:3000`.
 
 ## 5. Check
 
-1. Open the app and sign in with the owner's email and password. Today should load with the six exercises available
-   under Exercises and the Back + Biceps plan under Plans.
+1. Open the app and sign in with the owner's email and password. Today should load; Exercises and Plans show the
+   catalogue (on a fresh setup: the six seeded exercises and the Back + Biceps plan).
 2. Optional: create a second user in the dashboard and sign in with it. The app must say "This account can't open
    the tracker" and show no data. Delete that user afterwards.
 

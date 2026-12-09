@@ -147,6 +147,35 @@ await check('workout', async (page, state) => {
   await page.getByRole('button', { name: 'Keep training' }).click();
 });
 
+/** Turns every set of a workout back into a planned set, as if nothing had been done in it. */
+function undoAllSets(state, sessionId) {
+  for (const we of state.wex.filter((x) => x.session_id === sessionId)) {
+    for (const s of we.sets) Object.assign(s, { status: 'planned', weight_kg: null, reps: null, performed_at: null });
+  }
+}
+
+await check('discard', async (page, state) => {
+  // With no set done, leaving the workout deletes it instead of keeping it as cancelled (UI-18).
+  undoAllSets(state, state.activeId);
+  await go(page, `/workout/${state.activeId}`);
+  await page.getByRole('button', { name: 'Workout options' }).click();
+  await page.getByRole('button', { name: 'Discard workout', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('Discard this workout?').waitFor();
+  await snap(page, 'm-workout-discard');
+  await dialog.getByRole('button', { name: 'Discard workout', exact: true }).click();
+  await page.getByText('Workout discarded.').waitFor();
+
+  // A closed workout with no set done can be deleted from its page; one with a done set cannot.
+  const cancelled = state.sessions.find((s) => s.status === 'cancelled');
+  undoAllSets(state, cancelled.id);
+  await go(page, `/history/${cancelled.id}`);
+  await page.getByRole('button', { name: 'Delete', exact: true }).waitFor();
+  const completed = state.sessions.find((s) => s.status === 'completed' && !s.is_demo);
+  await go(page, `/history/${completed.id}`);
+  assert((await page.getByRole('button', { name: 'Delete', exact: true }).count()) === 0, 'a workout with done sets offers Delete');
+});
+
 await check('expired-workout', async (page, state) => {
   const expired = state.sessions.find((s) => s.status === 'expired');
   await go(page, `/workout/${expired.id}`);

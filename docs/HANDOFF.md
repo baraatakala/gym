@@ -8,7 +8,7 @@ Last updated 2026-12-09.
 | What | Where |
 |---|---|
 | Code | [github.com/baraatakala/gym](https://github.com/baraatakala/gym), branch `main`, public |
-| App | Vercel project `gym` (team "baraatakala's projects"), deployed from `main`. Production URL: see [Releasing](WORKFLOW.md#releasing). |
+| App | <https://gym-two-omega-44.vercel.app>: Vercel project `gym` (team "baraatakala's projects"), deployed from `main` ([Releasing](WORKFLOW.md#releasing)) |
 | Database | Supabase project `ehbwuqtkzwloffvbebco`: PostgreSQL 17, six migrations ([MIGRATIONS.md](MIGRATIONS.md)) |
 | Checks | GitHub Actions `.github/workflows/ci.yml` on every push and pull request |
 
@@ -46,8 +46,16 @@ database logged no errors:
 
 That session also showed that a workout started by mistake could never be removed. Migration 6 fixes that (UI-18).
 
-**Tests** (last run 2026-12-09): `npm run check` passes (typecheck, lint, 86 unit and component tests, 72 database
-tests, docs check), and `npm run build` succeeds. Browser smoke check: see [Open items](#open-items).
+**Tests** (last run 2026-12-09):
+
+- `npm run check` passes: typecheck, lint, 86 unit and component tests, 72 database tests, the docs check.
+- `npm run build` succeeds.
+- CI passed on GitHub for the first push.
+- The browser smoke check passed all 14 checks against the production deployment. Supabase was mocked inside the
+  browser, so no real data was touched.
+
+**Hosting** (checked 2026-12-09): deep links serve the app, and the security headers from `vercel.json` are sent
+(Vercel adds HSTS). The bundle contains the project URL and the publishable key, and no secret key.
 
 ## Open items
 
@@ -57,7 +65,7 @@ tests, docs check), and `npm run build` succeeds. Browser smoke check: see [Open
    account. Such an account can read and change nothing (RLS), but it fills `auth.users` and makes the project send
    confirmation emails. Dashboard → Authentication → Sign In / Providers → **Allow new users to sign up**: off.
    Anonymous sign-ins are already off. Details: [SETUP_AUTH.md](SETUP_AUTH.md).
-2. **Site URL.** Set it to the production URL, and add the production URL and `http://localhost:5173` as redirect
+2. **Site URL.** Set it to <https://gym-two-omega-44.vercel.app>, and add that address and `http://localhost:5173` as redirect
    URLs (Dashboard → Authentication → URL Configuration). Password sign-in works without it; emails from Supabase,
    such as password recovery, use it.
 3. **The test workout.** The workout you started and cancelled on 2026-12-08 is in History as cancelled, with

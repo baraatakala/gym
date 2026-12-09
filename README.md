@@ -94,6 +94,8 @@ docs/           architecture, system design, workflow, migrations, audit, testin
 
 ## Deployment
 
+Live at <https://gym-two-omega-44.vercel.app> (sign-in required).
+
 The app is a static single-page app. `vercel.json` configures Vercel: `npm run build`, output `dist/`, every route
 falls back to `index.html` while missing files under `/assets/` still return 404, hashed assets are cached for a year,
 and basic security headers are set. The two `VITE_SUPABASE_*` variables must be set in the hosting project. See

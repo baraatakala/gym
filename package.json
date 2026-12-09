@@ -5,7 +5,7 @@
   "description": "Personal single-owner workout tracker (React + TypeScript + Supabase).",
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.13 <23"
   },
   "scripts": {
     "dev": "vite",

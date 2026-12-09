@@ -5,7 +5,13 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- `robots.txt`: search engines are asked not to crawl this private app.
+
+### Changed
+
+- Production builds use Node.js 22, the version CI tests on (`engines`: `>=22.13 <23`).
 
 ## [1.0.0] - 2026-12-09
 
