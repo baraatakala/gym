@@ -5,11 +5,12 @@
  *   anon      — no session (publishable key only)       → no privileges at all
  *   stranger  — any other signed-in Supabase Auth user  → authenticated, but sees/changes nothing
  *   owner     — the user registered in private.app_owner → full use of the tracker
- * Plus catalogue checks that keep the model from silently eroding.
+ * Plus the account guard (AUD-21: once the owner is registered, Supabase Auth can create no new account)
+ * and catalogue checks that keep the model from silently eroding.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { asAnon, asOwner, asStranger, buildDb, cloneDb, errorOf, one, snapshotDb, STRANGER_ID } from './harness';
+import { asAnon, asAuthServer, asOwner, asStranger, buildDb, cloneDb, errorOf, one, OWNER_ID, snapshotDb, STRANGER_ID } from './harness';
 
 const TABLES = [
   'exercises',
@@ -139,6 +140,38 @@ describe('anonymous (publishable key, no session)', () => {
   });
 });
 
+describe('accounts (Supabase Auth writes auth.users as supabase_auth_admin)', () => {
+  const NEW_ID = '00000000-0000-4000-8000-0000000000aa';
+  const addAccount = (target: PGlite) => asAuthServer(target, () => target.exec(`insert into auth.users (id, email) values ('${NEW_ID}', 'new@example.test')`));
+  const accounts = (target: PGlite) => one<{ n: number }>(target, `select count(*)::int as n from auth.users`).then((r) => r.n);
+
+  it('AUD-21: once the owner is registered, no new account can be created (sign-up, invitation or dashboard)', async () => {
+    expect(await errorOf(addAccount(db))).toMatch(/New accounts are closed/);
+    expect(await accounts(db)).toBe(2);
+  });
+
+  it('existing accounts keep working: Supabase Auth can still update them (sign-in, new password)', async () => {
+    expect(await errorOf(asAuthServer(db, () => db.exec(`update auth.users set email = 'owner-2@example.test' where id = '${OWNER_ID}'`)))).toBeNull();
+    expect((await one<{ ok: boolean }>(db, `select exists (select 1 from private.app_owner where user_id = '${OWNER_ID}') as ok`)).ok).toBe(true);
+  });
+
+  it('a project without a registered owner accepts accounts, so a fresh setup can create its owner first', async () => {
+    await db.exec(`delete from private.app_owner`);
+    expect(await errorOf(addAccount(db))).toBeNull();
+    expect(await accounts(db)).toBe(3);
+  });
+
+  it('AUD-21 before the fix (schema up to 20261209062038): an account could be added after the owner was registered', async () => {
+    const before = await buildDb({ upTo: '20261209062038', seed: false });
+    try {
+      expect(await errorOf(addAccount(before))).toBeNull();
+      expect(await accounts(before)).toBe(3);
+    } finally {
+      await before.close();
+    }
+  });
+});
+
 describe('catalogue invariants', () => {
   it('AUD-02: no API role holds TRUNCATE, TRIGGER or REFERENCES; anon holds nothing', async () => {
     const r = await db.query<{ role: string; rel: string; privilege: string }>(`
@@ -173,11 +206,16 @@ describe('catalogue invariants', () => {
     for (const v of views.rows) expect(v.options, v.relname).toContain('security_invoker=true');
   });
 
-  it('only private.is_owner() is SECURITY DEFINER, and every function pins its search_path', async () => {
+  it('SECURITY DEFINER only where the owner registry must be read, and every function pins its search_path', async () => {
     const definers = await db.query<{ fn: string }>(`
       select p.oid::regprocedure::text as fn from pg_proc p
-      where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prosecdef`);
-    expect(definers.rows.map((x) => x.fn)).toEqual(['private.is_owner()']);
+      where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prosecdef
+      order by 1`);
+    expect(definers.rows.map((x) => x.fn)).toEqual(['private.is_owner()', 'private.refuse_new_accounts()']);
+    const guardCallers = await db.query(`
+      select r.role from (values ('anon'), ('authenticated'), ('service_role')) r(role)
+      where has_function_privilege(r.role, 'private.refuse_new_accounts()', 'EXECUTE')`);
+    expect(guardCallers.rows).toEqual([]);
 
     const unpinned = await db.query(`
       select p.oid::regprocedure::text as fn from pg_proc p

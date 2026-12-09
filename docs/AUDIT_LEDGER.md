@@ -35,6 +35,7 @@ and fixed by a migration whose regression test asserts the correct behaviour.
 | AUD-18 | Medium | No way to mark bodyweight exercises, so their volume would be computed as tonnage. | `exercises.is_bodyweight`; views exclude them from volume and 1RM. `…data_model_hardening`, `20261208183141_reporting_views` | "session overview … volume excludes bodyweight exercises"; "set log — volume and estimated 1RM …" | Fixed |
 | AUD-19 | Low | No stored 12h/24h preference, so each device would show times differently. | `tracker_settings.time_format`, the only column the owner can update. `…data_model_hardening`, `…owner_security_rls` | `security.test.ts`: "can change only the time-format preference" | Fixed |
 | AUD-20 | Low | The expiry rule was copied into four functions that could drift apart. | One rule, `private.workout_session_deadline`, used everywhere. `…lifecycle_v2` | "the single deadline rule picks the earliest limit" | Fixed |
+| AUD-21 | Medium | Found 2026-12-09. Only the dashboard setting "Allow new users to sign up" kept strangers out of `auth.users`, and it was on: anyone with the public key could create an account. Such an account could read and change nothing (AUD-01), but it filled `auth.users`, could make the project send emails, and would be a foothold if a policy ever went wrong. | Once the owner is registered, the trigger `refuse_new_accounts` on `auth.users` refuses every new account, whatever the setting says. The setting is off as well. `20261209082029_close_sign_ups_once_owned` | `security.test.ts`: "AUD-21: once the owner is registered, no new account can be created", and the same insert succeeding on the schema before the fix | Fixed |
 
 ## Interface review (2026-12-08)
 
@@ -84,7 +85,7 @@ use; `workout_sessions_started_at_idx`, reported as unused on 2026-12-08, is in 
 
 | Level | Notice | Object | Why it is accepted |
 |---|---|---|---|
-| INFO | RLS enabled, no policy | `private.app_owner` | Deliberate. The table must not be reachable through the API; only the `SECURITY DEFINER` function `private.is_owner()` reads it, and the `private` schema is not exposed. |
+| INFO | RLS enabled, no policy | `private.app_owner` | Deliberate. The table must not be reachable through the API; only the `SECURITY DEFINER` functions `private.is_owner()` and `private.refuse_new_accounts()` read it, and the `private` schema is not exposed. |
 | INFO | Unused index | `workout_exercises_exercise_id_idx` | Covers the foreign key to `exercises` (deletes and per-exercise history). Keep it. |
 | INFO | Unused index | `workout_sets_performed_at_idx` | Ordering sets by time as history grows. Revisit after a few months of real use. |
 | WARN | Leaked password protection disabled | Auth | A setting, not a schema issue, and only available on Supabase's Pro plan and above. On the Free plan the owner's long, unique password covers it. See [HANDOFF.md](HANDOFF.md#open-items). |

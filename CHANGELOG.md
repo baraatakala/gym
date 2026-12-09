@@ -5,7 +5,11 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-Nothing yet.
+### Security
+
+- The database refuses any new account once the owner is registered, whatever the dashboard's sign-up setting says
+  (AUD-21, migration `20261209082029_close_sign_ups_once_owned`, applied to production on 2026-12-09). A project
+  without an owner still accepts its first account, so a fresh setup works as before.
 
 ## [1.1.0] - 2026-12-09
 

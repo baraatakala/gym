@@ -9,7 +9,7 @@ Last updated 2026-12-09.
 |---|---|
 | Code | [github.com/baraatakala/gym](https://github.com/baraatakala/gym), branch `main`, public |
 | App | <https://gym-two-omega-44.vercel.app>: Vercel project `gym`, deployed from `main` ([Releasing](WORKFLOW.md#releasing)) |
-| Database | Supabase project `ehbwuqtkzwloffvbebco`: PostgreSQL 17, six migrations ([MIGRATIONS.md](MIGRATIONS.md)) |
+| Database | Supabase project `ehbwuqtkzwloffvbebco`: PostgreSQL 17, seven migrations ([MIGRATIONS.md](MIGRATIONS.md)) |
 | Checks | GitHub Actions `.github/workflows/ci.yml` on every push and pull request: typecheck, lint, formatting, tests, docs check, build |
 
 ## State
@@ -31,8 +31,12 @@ The review behind this is ENG-01 to ENG-05 and UI-20 in
 
 **Database** (checked 2026-12-09):
 
-- Six migrations applied; `list_migrations` matches the files, and the live schema fingerprint matches what the
+- Seven migrations applied; `list_migrations` matches the files, and the live schema fingerprint matches what the
   migration files build (`npm run test:db`).
+- Sign-ups are closed twice: the dashboard setting is off (`disable_signup: true`), and since migration 7 the
+  database refuses any new account once the owner is registered (AUD-21). Checked in production on 2026-12-09: a
+  sign-up through the API got `422 signup_disabled`, and an insert into `auth.users`, rolled back, was refused with
+  `42501 New accounts are closed`. There is one account, the owner's.
 - The owner account exists, is confirmed and is registered in `private.app_owner`. The owner uses the app: own
   exercises and plans. The owner deleted the test workout of 2026-12-08 in the app, the first real use of
   migration 6. No real workout or body-weight reading is recorded yet.
@@ -60,7 +64,7 @@ That session also showed that a workout started by mistake could never be remove
 
 **Tests** (last run 2026-12-09):
 
-- `npm run check` passes: typecheck, lint, formatting, 89 unit and component tests, 72 database tests, the docs
+- `npm run check` passes: typecheck, lint, formatting, 89 unit and component tests, 77 database tests, the docs
   check.
 - `npm run build` succeeds, and CI passes on GitHub.
 - The browser smoke check passes all 16 checks on the build, under the production Content Security Policy.
@@ -74,18 +78,13 @@ secret key.
 
 ### For the owner (only you can do these)
 
-1. **Turn off sign-ups.** Still on when checked again on 2026-12-09, after your other changes: the auth settings
-   report `disable_signup: false`, so anyone with the public key can create an account. Such an account can read
-   and change nothing (RLS), but it fills `auth.users` and makes the project send confirmation emails. Dashboard →
-   Authentication → Sign In / Providers → **Allow new users to sign up**: off. Anonymous sign-ins are already off.
-   Details: [SETUP_AUTH.md](SETUP_AUTH.md).
-2. **Site URL.** Set it to <https://gym-two-omega-44.vercel.app>, and add that address and `http://localhost:5173`
+1. **Site URL.** Set it to <https://gym-two-omega-44.vercel.app>, and add that address and `http://localhost:5173`
    as redirect URLs (Dashboard → Authentication → URL Configuration). Password sign-in works without it; emails
    from Supabase, such as password recovery, use it. This setting cannot be read with the public key, so it was not
    checked; confirm it in the dashboard.
-3. **Leaked password protection** (security advisor, WARN). Supabase offers it on the Pro plan and above only. On
+2. **Leaked password protection** (security advisor, WARN). Supabase offers it on the Pro plan and above only. On
    the Free plan, keep using a long, unique password from a password manager.
-4. **Supabase CLI sign-in** (once per machine): `npx supabase login`, so that `npm run db:types` can read the
+3. **Supabase CLI sign-in** (once per machine): `npx supabase login`, so that `npm run db:types` can read the
    schema. The CLI itself is installed with the project's dev dependencies.
 
 ### Engineering
@@ -93,7 +92,8 @@ secret key.
 Nothing open. The Content Security Policy is set and tested (ENG-04).
 
 Done since the last handoff: the test workout was deleted (by the owner), the Supabase CLI was added as a dev
-dependency (by the owner, pinned to 3.5.0), and the Content Security Policy went live.
+dependency (by the owner, pinned to 3.5.0), the Content Security Policy went live, and sign-ups were closed: the
+dashboard setting is off, and migration 7 makes the database refuse new accounts (AUD-21).
 
 ## Next steps (suggestions, not commitments)
 

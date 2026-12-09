@@ -113,6 +113,16 @@ export async function asRole<T>(db: PGlite, role: 'anon' | 'authenticated' | 'se
   }
 }
 
+/** Run `fn` as Supabase Auth's database role, which writes auth.users on sign-up, invitation and sign-in. */
+export async function asAuthServer<T>(db: PGlite, fn: () => Promise<T>): Promise<T> {
+  await db.exec(`set role supabase_auth_admin`);
+  try {
+    return await fn();
+  } finally {
+    await db.exec(`reset role`);
+  }
+}
+
 export const asOwner = <T>(db: PGlite, fn: () => Promise<T>) => asRole(db, 'authenticated', OWNER_ID, fn);
 export const asStranger = <T>(db: PGlite, fn: () => Promise<T>) => asRole(db, 'authenticated', STRANGER_ID, fn);
 export const asAnon = <T>(db: PGlite, fn: () => Promise<T>) => asRole(db, 'anon', null, fn);

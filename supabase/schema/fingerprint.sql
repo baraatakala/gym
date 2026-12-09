@@ -2,7 +2,8 @@
 -- Schema fingerprint
 -- -----------------------------------------------------------------------------
 -- Produces ONE normalised JSON document describing every database object this
--- application owns (schemas `public` and `private`). It is used to prove that
+-- application owns (schemas `public` and `private`, and the app's triggers on
+-- tables elsewhere, such as auth.users). It is used to prove that
 -- the migration files in supabase/migrations rebuild exactly what runs in
 -- production, and to detect drift (changes made directly in the dashboard).
 --
@@ -99,6 +100,7 @@ select json_build_object(
     from pg_indexes i
     where i.schemaname in ('public', 'private')
   ),
+  -- Triggers on the app's tables, and the app's triggers on other tables (auth.users).
   'triggers', (
     select json_agg(json_build_object(
       'rel', n.nspname || '.' || c.relname,
@@ -108,8 +110,10 @@ select json_build_object(
     ) order by n.nspname, c.relname, t.tgname)
     from pg_trigger t
     join pg_class c on c.oid = t.tgrelid
-    join ns n on n.oid = c.relnamespace
+    join pg_namespace n on n.oid = c.relnamespace
+    join pg_proc f on f.oid = t.tgfoid
     where not t.tgisinternal
+      and (n.oid in (select oid from ns) or f.pronamespace in (select oid from ns))
   ),
   'functions', (
     select json_agg(json_build_object(

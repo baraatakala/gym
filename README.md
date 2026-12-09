@@ -35,8 +35,8 @@ cp .env.example .env.local   # then fill in the project URL and the publishable 
 npm run dev                  # http://localhost:5173
 ```
 
-Only the registered owner can sign in. There is no sign-up. Creating and registering that account is described in
-[docs/SETUP_AUTH.md](docs/SETUP_AUTH.md).
+Only the registered owner can sign in. There is no sign-up: once the owner is registered, the database refuses any
+new account. Creating and registering that account is described in [docs/SETUP_AUTH.md](docs/SETUP_AUTH.md).
 
 Use the **publishable** key only. The app refuses to start if it is given a secret or `service_role` key.
 

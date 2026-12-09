@@ -48,13 +48,14 @@ Pure functions are tested directly; components only where behaviour matters:
 
 `tests/db/harness.ts` builds a fresh PGlite database per test file: `supabase-bootstrap.sql` (roles, `auth.users`,
 `auth.uid()`), then the migrations in order, then `supabase/seed.sql`. Tests switch roles (`anon`, `authenticated`
-with a chosen user id) exactly as PostgREST would.
+with a chosen user id) exactly as PostgREST would, and to `supabase_auth_admin` (`asAuthServer`) to write
+`auth.users` as Supabase Auth does.
 
 | File | Covers |
 |---|---|
 | `audit-baseline.test.ts` | AUD-01 to AUD-17 reproduced on the original schema. These assert the faulty behaviour on purpose. |
 | `workout-lifecycle.test.ts` | Starting (plan copy, title snapshot, one open workout, no back-dating), recording sets, derived exercise status, removing sets and exercises, discarding a workout with nothing done, finishing and skipping the rest, pause and resume, immutable history, the four time limits with deterministic clocks, plans, demo flags, the reporting views. |
-| `security.test.ts` | Owner, signed-in stranger and anonymous visitor: what each can read and change; no TRUNCATE; RLS on every table; only one `SECURITY DEFINER` function; pinned `search_path`; trigger functions not callable. |
+| `security.test.ts` | Owner, signed-in stranger and anonymous visitor: what each can read and change; no new account once the owner is registered, while existing accounts keep working (AUD-21); no TRUNCATE; RLS on every table; `SECURITY DEFINER` only for the owner check and the account guard; pinned `search_path`; trigger functions not callable. |
 | `rollback.test.ts` | Each down script restores the previous fingerprint; the full chain returns to the baseline with data in place and re-applies; the baseline rollback refuses to run on data. |
 | `fingerprint.test.ts` | The migrations rebuild production's schema exactly, before and after the changes. See [MIGRATIONS.md](MIGRATIONS.md#drift-check). |
 

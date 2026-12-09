@@ -18,8 +18,8 @@ The database schema is defined only by `supabase/migrations`. Every migration ha
 
 ## Ledger
 
-All six migrations are applied to production (project `ehbwuqtkzwloffvbebco`). Checked against `list_migrations`
-on 2026-12-09.
+All seven migrations are applied to production (project `ehbwuqtkzwloffvbebco`). Checked against
+`list_migrations` on 2026-12-09.
 
 | # | Version | Name | What it does | Down script | Production |
 |---|---|---|---|---|---|
@@ -29,6 +29,7 @@ on 2026-12-09.
 | 4 | `20261208183141` | `reporting_views` | Read models: `workout_session_overview`, `workout_set_log`, `exercise_catalog`, `workout_plan_overview`. All `security_invoker`. | Drops the four views. Nothing stored is lost, but the app's screens need them. | Applied 2026-12-08 |
 | 5 | `20261208183211` | `owner_security_rls` | `private.app_owner`, `private.is_owner()`, `is_tracker_owner()`, owner-only RLS policies, revoked `anon` privileges and `TRUNCATE`. AUD-01, AUD-02. | Restores the previous privileges exactly: RLS on with no policies (the app reads nothing) and Supabase's default grants, including `TRUNCATE`. Removes the owner registration. **This re-opens AUD-02**, so use it only to undo a failed deployment. | Applied 2026-12-08 |
 | 6 | `20261209062038` | `discard_workouts_with_nothing_done` | A workout can be deleted while none of its sets is completed (before: only while it had no exercises), so a plan started by mistake can be discarded. Workouts with a done set stay protected. UI-18. | Restores the previous rule. No data is changed; workouts deleted in the meantime are not restored. | Applied 2026-12-09 |
+| 7 | `20261209082029` | `close_sign_ups_once_owned` | Once the owner is registered, the trigger `refuse_new_accounts` on `auth.users` refuses every new account: sign-up, invitation, anonymous, or added in the dashboard. A project without an owner still accepts its first account. AUD-21. | Removes the trigger and its function. No data is changed; new accounts are possible again as far as the dashboard's sign-up setting allows. | Applied 2026-12-09 |
 
 Each finding is explained in [AUDIT_LEDGER.md](AUDIT_LEDGER.md).
 
@@ -95,8 +96,9 @@ Prefer a new forward migration that corrects the problem. A rollback is for a de
 ## Drift check
 
 `supabase/schema/fingerprint.sql` produces one JSON document describing every object the app owns in the `public` and
-`private` schemas: tables, columns, constraints, indexes, policies, grants, functions, views and triggers. Function
-bodies and view definitions are whitespace-normalised and hashed.
+`private` schemas: tables, columns, constraints, indexes, policies, grants, functions, views and triggers, including
+the app's triggers on tables elsewhere (`auth.users`). Function bodies and view definitions are whitespace-normalised
+and hashed.
 
 - `baseline-fingerprint.json`: production before migration 2.
 - `live-fingerprint.json`: production after the latest migration. It names its `migration_version`.
@@ -115,6 +117,6 @@ To refresh `live-fingerprint.json` after a production migration:
 
 - `supabase/seed.sql` loads the real catalogue (6 exercises, the Back + Biceps plan) for `supabase db reset` and the
   tests. It seeds no workouts and no demo data.
-- `tests/db/supabase-bootstrap.sql` creates the parts of a Supabase database that PGlite lacks (`auth` schema, roles,
-  `auth.uid()`), so the migrations run unchanged in tests.
+- `tests/db/supabase-bootstrap.sql` creates the parts of a Supabase database that PGlite lacks (`auth` schema, roles
+  including Supabase Auth's `supabase_auth_admin`, `auth.uid()`), so the migrations run unchanged in tests.
 - pg_cron is not available in PGlite. The migrations create the cron jobs only where the extension exists.

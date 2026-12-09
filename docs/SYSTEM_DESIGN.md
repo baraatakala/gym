@@ -126,9 +126,13 @@ Active time is wall-clock time minus pauses. The app shows a live clock by apply
 
 - **Authentication.** Supabase Auth with email and password. Sign-ups and anonymous sign-ins are disabled. The
   owner account is created in the dashboard ([SETUP_AUTH.md](SETUP_AUTH.md)).
-- **Authorisation.** `private.app_owner` holds exactly one user id. `private.is_owner()` (the only
-  `SECURITY DEFINER` function, in a schema the API does not expose) compares it with `auth.uid()`. Every public
-  table has one RLS policy per command for `authenticated`, each requiring `is_owner()`.
+- **One account.** Once the owner is registered, the trigger `refuse_new_accounts` on `auth.users` refuses every new
+  account (sign-up, invitation, dashboard), so the rule holds even if the sign-up setting is turned back on
+  (AUD-21). A project without an owner accepts accounts, so a fresh setup can create its owner first.
+- **Authorisation.** `private.app_owner` holds exactly one user id. `private.is_owner()` (`SECURITY DEFINER`, in a
+  schema the API does not expose) compares it with `auth.uid()`. Every public table has one RLS policy per command
+  for `authenticated`, each requiring `is_owner()`. The only other `SECURITY DEFINER` function is the account guard,
+  `private.refuse_new_accounts()`, which no API role can call.
 - **Everyone else.** A signed-in stranger sees no rows and can change nothing. `anon` has no privileges.
   `authenticated` has no `TRUNCATE`, `TRIGGER` or `REFERENCES` (TRUNCATE would bypass RLS and row triggers).
 - **Narrow writes.** `tracker_settings` accepts only a `time_format` change. A workout can be deleted only
