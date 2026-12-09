@@ -86,7 +86,11 @@ export function DataTable<T>({ rows, columns, rowKey, caption, defaultSort, minW
               {columns.map((c, index) => (
                 <td
                   key={c.key}
-                  className={cx('py-2.5 pr-3 align-top last:pr-0', c.numeric && 'num text-right whitespace-nowrap', stickyFirstColumn && index === 0 && cx(pinned, 'min-w-36'))}
+                  className={cx(
+                    'py-2.5 pr-3 align-top last:pr-0',
+                    c.numeric && 'num text-right whitespace-nowrap',
+                    stickyFirstColumn && index === 0 && cx(pinned, 'min-w-36'),
+                  )}
                 >
                   {c.cell(row)}
                 </td>

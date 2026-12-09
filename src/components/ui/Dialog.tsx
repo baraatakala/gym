@@ -49,8 +49,7 @@ export function Dialog({ open, onClose, title, description, children, footer, va
       className={cx(
         'm-auto max-h-[min(90dvh,48rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-ink',
         wide ? 'max-w-2xl' : 'max-w-md',
-        variant === 'sheet' &&
-          'max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]',
+        variant === 'sheet' && 'max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]',
       )}
     >
       {open && (

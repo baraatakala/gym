@@ -44,9 +44,7 @@ const slug = (heading) =>
 const prose = (text) => text.replace(/^```[\s\S]*?^```/gm, '');
 
 const markdown = [...readdirSync(ROOT).filter((f) => f.endsWith('.md')), ...walk('docs', (p) => p.endsWith('.md'))];
-const anchors = new Map(
-  markdown.map((file) => [file, new Set([...prose(read(file)).matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => slug(m[1])))]),
-);
+const anchors = new Map(markdown.map((file) => [file, new Set([...prose(read(file)).matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => slug(m[1])))]));
 
 // 1. Links between documents
 for (const file of markdown) {
@@ -66,7 +64,11 @@ for (const file of markdown) {
 
 // 2. Documents named in code
 const code = walk('src', () => true)
-  .concat(walk('supabase', () => true), walk('tests', (p) => !p.includes('/.output/')), walk('scripts', () => true))
+  .concat(
+    walk('supabase', () => true),
+    walk('tests', (p) => !p.includes('/.output/')),
+    walk('scripts', () => true),
+  )
   .filter((p) => /\.(ts|tsx|mjs|js|sql|json|toml|css)$/.test(p));
 for (const file of code) {
   for (const [doc] of read(file).matchAll(/docs\/[A-Za-z_]+\.md/g)) {

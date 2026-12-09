@@ -36,9 +36,7 @@ export interface WeightInput {
 export function useAddWeight() {
   return useMutation({
     mutationFn: async (input: WeightInput) => {
-      must(
-        await supabase.from('body_weight').insert({ weight_kg: input.weightKg, measured_at: input.measuredAt, notes: input.notes.trim() || null }),
-      );
+      must(await supabase.from('body_weight').insert({ weight_kg: input.weightKg, measured_at: input.measuredAt, notes: input.notes.trim() || null }));
     },
     onSettled: invalidate,
   });

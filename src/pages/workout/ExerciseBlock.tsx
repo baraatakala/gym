@@ -53,19 +53,11 @@ export function ExerciseBlock({ exercise, number, expanded, onExpand, last, lock
   return (
     <section className={cx('border-b border-line', expanded && 'pb-4')} aria-label={exercise.exercise.name}>
       <h2>
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={panelId}
-          onClick={onExpand}
-          className="flex w-full items-center gap-3 py-4 text-left"
-        >
+        <button type="button" aria-expanded={expanded} aria-controls={panelId} onClick={onExpand} className="flex w-full items-center gap-3 py-4 text-left">
           <ExerciseMarker exercise={exercise} number={number} />
           <span className="min-w-0 flex-1">
             <span className="block text-[19px] leading-tight font-bold [font-stretch:84%]">{exercise.exercise.name}</span>
-            <span className="block text-[14px] text-ink-2">
-              {[exercise.exercise.primaryMuscle, exercise.exercise.equipment].filter(Boolean).join(', ')}
-            </span>
+            <span className="block text-[14px] text-ink-2">{[exercise.exercise.primaryMuscle, exercise.exercise.equipment].filter(Boolean).join(', ')}</span>
           </span>
           <span className="num shrink-0 text-[22px]" aria-label={`${done} of ${sets.length} sets done`}>
             {done}
@@ -363,14 +355,7 @@ function CurrentSet({
         <Button disabled={locked || pending} onClick={() => actions.setStatus(set, 'skipped')}>
           Skip set
         </Button>
-        <Button
-          variant="primary"
-          size="lg"
-          icon={<Check className="size-5" aria-hidden strokeWidth={3} />}
-          loading={pending}
-          disabled={locked}
-          onClick={done}
-        >
+        <Button variant="primary" size="lg" icon={<Check className="size-5" aria-hidden strokeWidth={3} />} loading={pending} disabled={locked} onClick={done}>
           Done
         </Button>
       </div>

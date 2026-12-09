@@ -256,21 +256,31 @@ await check(
     const line = await charts.nth(1).boundingBox();
     await page.mouse.move(line.x + line.width * 0.5, line.y + line.height * 0.5);
     await page.waitForTimeout(150);
-    await page.screenshot({ path: `${OUT}d-progress-line-hover.png`, clip: { x: line.x - 10, y: line.y - 40, width: line.width + 20, height: line.height + 60 } });
+    await page.screenshot({
+      path: `${OUT}d-progress-line-hover.png`,
+      clip: { x: line.x - 10, y: line.y - 40, width: line.width + 20, height: line.height + 60 },
+    });
     await page.getByRole('button', { name: 'Show table' }).first().click();
-    await page.getByRole('button', { name: /Volume \(kg\)/ }).first().click();
+    await page
+      .getByRole('button', { name: /Volume \(kg\)/ })
+      .first()
+      .click();
     const section = await page.locator('section').nth(0).boundingBox();
     await page.screenshot({ path: `${OUT}d-progress-table.png`, clip: { x: section.x - 24, y: section.y, width: section.width + 48, height: 320 } });
   },
   { mobile: false },
 );
 
-await check('dark', async (page, state) => {
-  await go(page, `/workout/${state.activeId}`);
-  await snap(page, 'm-workout-dark');
-  await go(page, '/progress');
-  await snap(page, 'm-progress-dark');
-}, { dark: true });
+await check(
+  'dark',
+  async (page, state) => {
+    await go(page, `/workout/${state.activeId}`);
+    await snap(page, 'm-workout-dark');
+    await go(page, '/progress');
+    await snap(page, 'm-progress-dark');
+  },
+  { dark: true },
+);
 
 await check(
   'pdf-export',

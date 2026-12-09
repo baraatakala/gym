@@ -55,9 +55,7 @@ export interface Suggestion {
  * saved when the set is marked done.
  */
 export function suggestSet(exercise: WorkoutExercise, set: WorkoutSet, last: PreviousPerformance | undefined): Suggestion {
-  const earlier = exercise.sets
-    .filter((s) => s.status === 'completed' && s.setNumber < set.setNumber && s.weightKg !== null && s.reps !== null)
-    .at(-1);
+  const earlier = exercise.sets.filter((s) => s.status === 'completed' && s.setNumber < set.setNumber && s.weightKg !== null && s.reps !== null).at(-1);
   if (earlier) return { weight: toInputText(earlier.weightKg!), reps: String(earlier.reps), source: 'previous-set' };
 
   const previous = last?.sets.find((s) => s.setNumber === set.setNumber) ?? last?.sets.at(-1);

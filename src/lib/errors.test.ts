@@ -9,7 +9,11 @@ describe('toAppError', () => {
   });
 
   it('finds constraint names in the details too', () => {
-    const error = toAppError({ code: '23503', message: 'update or delete on table violates foreign key constraint', details: 'workout_exercises_exercise_id_fkey' });
+    const error = toAppError({
+      code: '23503',
+      message: 'update or delete on table violates foreign key constraint',
+      details: 'workout_exercises_exercise_id_fkey',
+    });
     expect(error.message).toBe('This exercise has workout history, so it can’t be deleted. Archive it instead.');
   });
 

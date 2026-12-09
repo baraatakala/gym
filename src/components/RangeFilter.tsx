@@ -13,7 +13,12 @@ export function RangeFilter({ value, onChange, today }: { value: RangeState; onC
         Dates
       </label>
       <div className="flex flex-wrap items-center gap-2">
-        <select id={id} className={cx(controlClass, 'h-11 w-auto pr-8')} value={value.choice} onChange={(e) => onChange({ ...value, choice: e.target.value as RangeChoice })}>
+        <select
+          id={id}
+          className={cx(controlClass, 'h-11 w-auto pr-8')}
+          value={value.choice}
+          onChange={(e) => onChange({ ...value, choice: e.target.value as RangeChoice })}
+        >
           {RANGE_PRESETS.map((p) => (
             <option key={p.value} value={p.value}>
               {p.value === 'all' ? p.label : `Last ${p.label}`}

@@ -80,9 +80,7 @@ export async function buildDb(opts: BuildOptions = {}): Promise<PGlite> {
         ('${OWNER_ID}', 'owner@example.test'),
         ('${STRANGER_ID}', 'stranger@example.test');
     `);
-    const hasOwnerTable = await db.query<{ ok: boolean }>(
-      `select to_regclass('private.app_owner') is not null as ok`,
-    );
+    const hasOwnerTable = await db.query<{ ok: boolean }>(`select to_regclass('private.app_owner') is not null as ok`);
     if (hasOwnerTable.rows[0]?.ok) {
       await db.exec(`insert into private.app_owner (user_id) values ('${OWNER_ID}');`);
     }
@@ -105,12 +103,7 @@ export async function cloneDb(image: Blob): Promise<PGlite> {
 }
 
 /** Run `fn` as an API role with the given JWT subject, then restore superuser. */
-export async function asRole<T>(
-  db: PGlite,
-  role: 'anon' | 'authenticated' | 'service_role',
-  sub: string | null,
-  fn: () => Promise<T>,
-): Promise<T> {
+export async function asRole<T>(db: PGlite, role: 'anon' | 'authenticated' | 'service_role', sub: string | null, fn: () => Promise<T>): Promise<T> {
   const claims = JSON.stringify(sub ? { sub, role } : { role });
   await db.exec(`set role ${role}; select set_config('request.jwt.claims', '${claims}', false);`);
   try {

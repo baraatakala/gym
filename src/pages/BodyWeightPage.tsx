@@ -69,7 +69,9 @@ export function BodyWeightPage() {
       )}
 
       {readOnly ? (
-        <p className="mb-6 rounded-xl bg-warn-soft px-4 py-3 text-[15px] font-semibold text-warn">Demo data: sample readings, shown read-only and never mixed with yours.</p>
+        <p className="mb-6 rounded-xl bg-warn-soft px-4 py-3 text-[15px] font-semibold text-warn">
+          Demo data: sample readings, shown read-only and never mixed with yours.
+        </p>
       ) : (
         <AddReading />
       )}
@@ -140,7 +142,9 @@ export function BodyWeightPage() {
                       <p className="flex flex-wrap items-baseline gap-x-3">
                         <span className="num text-[22px]">{formatKg(e.weightKg, 2)}</span>
                         {delta !== null && (
-                          <span className="text-[14px] text-ink-2">{delta === 0 ? 'same as before' : `${delta > 0 ? '+' : '−'}${formatNumber(Math.abs(delta), 1)} since the reading before`}</span>
+                          <span className="text-[14px] text-ink-2">
+                            {delta === 0 ? 'same as before' : `${delta > 0 ? '+' : '−'}${formatNumber(Math.abs(delta), 1)} since the reading before`}
+                          </span>
                         )}
                         {e.isDemo && <DemoBadge />}
                       </p>
@@ -333,7 +337,13 @@ function EditReading({ entry, onClose }: { entry: BodyWeightEntry; onClose: () =
           onChange={(e) => setWeight(e.target.value)}
           error={error?.field === 'weight' ? error.text : null}
         />
-        <TextField label="Date and time" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} error={error?.field === 'when' ? error.text : null} />
+        <TextField
+          label="Date and time"
+          type="datetime-local"
+          value={when}
+          onChange={(e) => setWhen(e.target.value)}
+          error={error?.field === 'when' ? error.text : null}
+        />
         <TextField label="Note (optional)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
         <button type="submit" className="hidden" />
       </form>

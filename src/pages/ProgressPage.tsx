@@ -185,31 +185,31 @@ export function ProgressPage() {
         primary={<RangeFilter value={range} onChange={setRange} today={today} />}
         more={
           <>
-        <SelectField label="Plan" value={plan} onChange={(e) => setPlan(e.target.value)} fieldClassName="w-48">
-          <option value="all">All plans</option>
-          {plans.data?.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-          <option value="none">Without a plan</option>
-        </SelectField>
-        <SelectField label="Workouts counted" value={counted} onChange={(e) => setCounted(e.target.value as Counted)} fieldClassName="w-64">
-          <option value="closed">Completed or timed out</option>
-          <option value="completed">Completed only</option>
-        </SelectField>
-        {showDemo && (
-          <Segmented
-            label="Records"
-            showLabel
-            value={dataset}
-            onChange={setDatasetChoice}
-            options={[
-              { value: 'real', label: 'Your records' },
-              { value: 'demo', label: 'Demo data' },
-            ]}
-          />
-        )}
+            <SelectField label="Plan" value={plan} onChange={(e) => setPlan(e.target.value)} fieldClassName="w-48">
+              <option value="all">All plans</option>
+              {plans.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              <option value="none">Without a plan</option>
+            </SelectField>
+            <SelectField label="Workouts counted" value={counted} onChange={(e) => setCounted(e.target.value as Counted)} fieldClassName="w-64">
+              <option value="closed">Completed or timed out</option>
+              <option value="completed">Completed only</option>
+            </SelectField>
+            {showDemo && (
+              <Segmented
+                label="Records"
+                showLabel
+                value={dataset}
+                onChange={setDatasetChoice}
+                options={[
+                  { value: 'real', label: 'Your records' },
+                  { value: 'demo', label: 'Demo data' },
+                ]}
+              />
+            )}
           </>
         }
       />
@@ -234,7 +234,11 @@ export function ProgressPage() {
         <div className={log.isPlaceholderData ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
           <dl className="mb-10 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
             <Stat label="Workouts" value={formatNumber(summary.workouts, 0)} />
-            <Stat label="Sets done" value={formatNumber(summary.completedSets, 0)} note={summary.skippedSets ? `${formatNumber(summary.skippedSets, 0)} skipped` : undefined} />
+            <Stat
+              label="Sets done"
+              value={formatNumber(summary.completedSets, 0)}
+              note={summary.skippedSets ? `${formatNumber(summary.skippedSets, 0)} skipped` : undefined}
+            />
             <Stat label="Reps" value={formatNumber(summary.reps, 0)} />
             <Stat label="Volume" value={formatKg(summary.volumeKg, 0)} />
             <Stat label="Training days" value={formatNumber(summary.trainingDays, 0)} />
@@ -282,7 +286,12 @@ export function ProgressPage() {
                   rowKey={(p) => p.start}
                   defaultSort={{ key: 'start', direction: 'desc' }}
                   columns={[
-                    { key: 'start', header: grain === 'week' ? 'Week of' : 'Month', sortValue: (p) => p.start, cell: (p) => (grain === 'week' ? fmt.calendar(p.start) : fmt.monthYear(p.start)) },
+                    {
+                      key: 'start',
+                      header: grain === 'week' ? 'Week of' : 'Month',
+                      sortValue: (p) => p.start,
+                      cell: (p) => (grain === 'week' ? fmt.calendar(p.start) : fmt.monthYear(p.start)),
+                    },
                     { key: 'workouts', header: 'Workouts', numeric: true, sortValue: (p) => p.workouts, cell: (p) => formatNumber(p.workouts, 0) },
                     { key: 'sets', header: 'Sets done', numeric: true, sortValue: (p) => p.sets, cell: (p) => formatNumber(p.sets, 0) },
                     { key: 'reps', header: 'Reps', numeric: true, sortValue: (p) => p.reps, cell: (p) => formatNumber(p.reps, 0) },
@@ -298,15 +307,7 @@ export function ProgressPage() {
               />
             </ChartFrame>
 
-            {selected && (
-              <ExerciseProgress
-                records={records}
-                selected={selected}
-                history={history}
-                busy={log.isFetching}
-                onSelect={setExerciseChoice}
-              />
-            )}
+            {selected && <ExerciseProgress records={records} selected={selected} history={history} busy={log.isFetching} onSelect={setExerciseChoice} />}
 
             <ChartFrame
               title={`Sets by ${BREAKDOWN_LABEL[by]}`}
@@ -331,7 +332,12 @@ export function ProgressPage() {
                   rowKey={(g) => g.key}
                   defaultSort={{ key: 'sets', direction: 'desc' }}
                   columns={[
-                    { key: 'label', header: by === 'muscle' ? 'Muscle' : by === 'exercise' ? 'Exercise' : 'Plan', sortValue: (g) => g.label, cell: (g) => g.label },
+                    {
+                      key: 'label',
+                      header: by === 'muscle' ? 'Muscle' : by === 'exercise' ? 'Exercise' : 'Plan',
+                      sortValue: (g) => g.label,
+                      cell: (g) => g.label,
+                    },
                     { key: 'sets', header: 'Sets done', numeric: true, sortValue: (g) => g.sets, cell: (g) => formatNumber(g.sets, 0) },
                     { key: 'reps', header: 'Reps', numeric: true, sortValue: (g) => g.reps, cell: (g) => formatNumber(g.reps, 0) },
                     { key: 'volume', header: 'Volume (kg)', numeric: true, sortValue: (g) => g.volumeKg, cell: (g) => formatNumber(g.volumeKg, 1) },
@@ -435,9 +441,21 @@ function ExerciseProgress({
               sortValue: (h) => h.topWeightKg,
               cell: (h) => (h.topWeightKg !== null && h.repsAtTopWeight !== null ? formatSet(h.topWeightKg, h.repsAtTopWeight, bodyweight) : dash),
             },
-            { key: 'e1rm', header: 'Best est. 1RM', numeric: true, sortValue: (h) => h.bestE1rmKg, cell: (h) => (h.bestE1rmKg !== null ? formatKg(h.bestE1rmKg, 1) : dash) },
+            {
+              key: 'e1rm',
+              header: 'Best est. 1RM',
+              numeric: true,
+              sortValue: (h) => h.bestE1rmKg,
+              cell: (h) => (h.bestE1rmKg !== null ? formatKg(h.bestE1rmKg, 1) : dash),
+            },
             { key: 'reps', header: 'Most reps', numeric: true, sortValue: (h) => h.maxReps, cell: (h) => h.maxReps },
-            { key: 'volume', header: 'Volume', numeric: true, sortValue: (h) => h.volumeKg, cell: (h) => (h.volumeKg !== null ? formatKg(h.volumeKg, 0) : dash) },
+            {
+              key: 'volume',
+              header: 'Volume',
+              numeric: true,
+              sortValue: (h) => h.volumeKg,
+              cell: (h) => (h.volumeKg !== null ? formatKg(h.volumeKg, 0) : dash),
+            },
           ]}
         />
       }
@@ -452,9 +470,19 @@ function ExerciseProgress({
           zeroBased={bodyweight}
         />
         <dl className="grid grid-cols-2 content-start gap-x-6 gap-y-4 lg:grid-cols-1">
-          <RecordFact label="Heaviest set" value={selected.heaviest ? formatSet(selected.heaviest.weightKg, selected.heaviest.reps, bodyweight) : null} date={selected.heaviest?.date} />
-          {!bodyweight && <RecordFact label="Best est. 1RM" value={selected.bestE1rm ? formatKg(selected.bestE1rm.e1rmKg, 1) : null} date={selected.bestE1rm?.date} />}
-          <RecordFact label="Most reps" value={selected.mostReps ? formatSet(selected.mostReps.weightKg, selected.mostReps.reps, bodyweight) : null} date={selected.mostReps?.date} />
+          <RecordFact
+            label="Heaviest set"
+            value={selected.heaviest ? formatSet(selected.heaviest.weightKg, selected.heaviest.reps, bodyweight) : null}
+            date={selected.heaviest?.date}
+          />
+          {!bodyweight && (
+            <RecordFact label="Best est. 1RM" value={selected.bestE1rm ? formatKg(selected.bestE1rm.e1rmKg, 1) : null} date={selected.bestE1rm?.date} />
+          )}
+          <RecordFact
+            label="Most reps"
+            value={selected.mostReps ? formatSet(selected.mostReps.weightKg, selected.mostReps.reps, bodyweight) : null}
+            date={selected.mostReps?.date}
+          />
           {!bodyweight && (
             <RecordFact
               label="Best workout volume"

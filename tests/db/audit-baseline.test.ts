@@ -38,9 +38,7 @@ afterEach(async () => {
 
 describe('baseline defects (pre-fix behaviour)', () => {
   it('AUD-01: RLS is enabled with no policies, so a signed-in user sees no data and the app cannot work', async () => {
-    const rows = await asRole(db, 'authenticated', '00000000-0000-4000-8000-000000000001', async () =>
-      (await db.query(`select * from exercises`)).rows,
-    );
+    const rows = await asRole(db, 'authenticated', '00000000-0000-4000-8000-000000000001', async () => (await db.query(`select * from exercises`)).rows);
     expect(rows).toHaveLength(0);
   });
 
@@ -79,20 +77,38 @@ describe('baseline defects (pre-fix behaviour)', () => {
   });
 
   it('AUD-06: a session can be inserted directly with a back-dated start, bypassing the lifecycle', async () => {
-    expect(await errorOf(db.query(`insert into workout_sessions (status, started_at, last_activity_at) values ('in_progress', now() - interval '2 hours', now() - interval '2 hours')`))).toBeNull();
+    expect(
+      await errorOf(
+        db.query(
+          `insert into workout_sessions (status, started_at, last_activity_at) values ('in_progress', now() - interval '2 hours', now() - interval '2 hours')`,
+        ),
+      ),
+    ).toBeNull();
   });
 
   it('AUD-07: a stale (should-be-expired) session can be revived by bumping last_activity_at directly', async () => {
     const sid = await startPlan();
-    await withTriggersDisabled(db, `update workout_sessions set started_at = now() - interval '90 minutes', last_activity_at = now() - interval '61 minutes' where id = ${sid}`);
+    await withTriggersDisabled(
+      db,
+      `update workout_sessions set started_at = now() - interval '90 minutes', last_activity_at = now() - interval '61 minutes' where id = ${sid}`,
+    );
     expect(await errorOf(db.query(`update workout_sessions set last_activity_at = now() where id = ${sid}`))).toBeNull();
     expect(await one<{ n: number }>(db, `select expire_stale_workout_sessions() as n`)).toEqual({ n: 0 });
   });
 
   it('AUD-08: deleting a planned set on a stale session is allowed and revives it (delete guard ignores expiry limits)', async () => {
     const sid = await startPlan();
-    await withTriggersDisabled(db, `update workout_sessions set started_at = now() - interval '90 minutes', last_activity_at = now() - interval '61 minutes' where id = ${sid}`);
-    expect(await errorOf(db.query(`delete from workout_sets where id = (select max(ws.id) from workout_sets ws join workout_exercises we on we.id = ws.workout_exercise_id where we.session_id = ${sid})`))).toBeNull();
+    await withTriggersDisabled(
+      db,
+      `update workout_sessions set started_at = now() - interval '90 minutes', last_activity_at = now() - interval '61 minutes' where id = ${sid}`,
+    );
+    expect(
+      await errorOf(
+        db.query(
+          `delete from workout_sets where id = (select max(ws.id) from workout_sets ws join workout_exercises we on we.id = ws.workout_exercise_id where we.session_id = ${sid})`,
+        ),
+      ),
+    ).toBeNull();
     expect(await one<{ n: number }>(db, `select expire_stale_workout_sessions() as n`)).toEqual({ n: 0 });
   });
 
@@ -108,7 +124,10 @@ describe('baseline defects (pre-fix behaviour)', () => {
 
   it('AUD-10: if the tracker_settings row is missing, every time limit silently stops working', async () => {
     const sid = await startPlan();
-    await withTriggersDisabled(db, `update workout_sessions set started_at = now() - interval '5 hours', last_activity_at = now() - interval '4 hours' where id = ${sid}`);
+    await withTriggersDisabled(
+      db,
+      `update workout_sessions set started_at = now() - interval '5 hours', last_activity_at = now() - interval '4 hours' where id = ${sid}`,
+    );
     await db.exec(`delete from tracker_settings`);
     expect(await one<{ n: number }>(db, `select expire_stale_workout_sessions() as n`)).toEqual({ n: 0 });
   });
@@ -123,7 +142,9 @@ describe('baseline defects (pre-fix behaviour)', () => {
 
   it('AUD-12: a completed set can be deleted during the workout, silently discarding recorded performance', async () => {
     const sid = await startPlan();
-    await db.exec(`update workout_sets set status = 'completed', weight_kg = 50, reps = 10 where id = (select min(ws.id) from workout_sets ws join workout_exercises we on we.id = ws.workout_exercise_id where we.session_id = ${sid})`);
+    await db.exec(
+      `update workout_sets set status = 'completed', weight_kg = 50, reps = 10 where id = (select min(ws.id) from workout_sets ws join workout_exercises we on we.id = ws.workout_exercise_id where we.session_id = ${sid})`,
+    );
     expect(await errorOf(db.query(`delete from workout_sets where status = 'completed'`))).toBeNull();
   });
 
@@ -134,7 +155,10 @@ describe('baseline defects (pre-fix behaviour)', () => {
 
   it('AUD-14: un-completing a set keeps its performed_at timestamp', async () => {
     const sid = await startPlan();
-    const set = await one<{ id: number }>(db, `select min(ws.id) as id from workout_sets ws join workout_exercises we on we.id = ws.workout_exercise_id where we.session_id = ${sid}`);
+    const set = await one<{ id: number }>(
+      db,
+      `select min(ws.id) as id from workout_sets ws join workout_exercises we on we.id = ws.workout_exercise_id where we.session_id = ${sid}`,
+    );
     await db.exec(`update workout_sets set status = 'completed', weight_kg = 50, reps = 10 where id = ${set.id};
                    update workout_sets set status = 'planned' where id = ${set.id};`);
     const r = await one<{ performed_at: Date | null }>(db, `select performed_at from workout_sets where id = ${set.id}`);
@@ -153,7 +177,13 @@ describe('baseline defects (pre-fix behaviour)', () => {
 
   it('AUD-17: no plausibility limits — a 7,000 kg set or a 0.5 kg body weight is accepted', async () => {
     const sid = await startPlan();
-    expect(await errorOf(db.query(`update workout_sets set status = 'completed', weight_kg = 7000, reps = 10 where id = (select min(ws.id) from workout_sets ws join workout_exercises we on we.id = ws.workout_exercise_id where we.session_id = ${sid})`))).toBeNull();
+    expect(
+      await errorOf(
+        db.query(
+          `update workout_sets set status = 'completed', weight_kg = 7000, reps = 10 where id = (select min(ws.id) from workout_sets ws join workout_exercises we on we.id = ws.workout_exercise_id where we.session_id = ${sid})`,
+        ),
+      ),
+    ).toBeNull();
     expect(await errorOf(db.query(`insert into body_weight (weight_kg) values (0.5)`))).toBeNull();
   });
 });

@@ -131,8 +131,26 @@ describe('exerciseHistory', () => {
   it('summarises each workout for one exercise, oldest first', () => {
     const rows = [
       row({ sessionId: 2, sessionStartedAt: '2026-12-05T05:00:00Z', sessionDate: '2026-12-05', weightKg: 80, reps: 5, volumeKg: 400, e1rmKg: 93.3 }),
-      row({ sessionId: 2, sessionStartedAt: '2026-12-05T05:00:00Z', sessionDate: '2026-12-05', setNumber: 2, weightKg: 80, reps: 6, volumeKg: 480, e1rmKg: 96 }),
-      row({ sessionId: 2, sessionStartedAt: '2026-12-05T05:00:00Z', sessionDate: '2026-12-05', setNumber: 3, weightKg: 70, reps: 14, volumeKg: 980, e1rmKg: null }),
+      row({
+        sessionId: 2,
+        sessionStartedAt: '2026-12-05T05:00:00Z',
+        sessionDate: '2026-12-05',
+        setNumber: 2,
+        weightKg: 80,
+        reps: 6,
+        volumeKg: 480,
+        e1rmKg: 96,
+      }),
+      row({
+        sessionId: 2,
+        sessionStartedAt: '2026-12-05T05:00:00Z',
+        sessionDate: '2026-12-05',
+        setNumber: 3,
+        weightKg: 70,
+        reps: 14,
+        volumeKg: 980,
+        e1rmKg: null,
+      }),
       skipped({ sessionId: 2, setNumber: 4 }),
       row({ sessionId: 1, sessionStartedAt: '2026-12-01T05:00:00Z', weightKg: 75, reps: 5, volumeKg: 375, e1rmKg: 87.5 }),
       row({ sessionId: 1, exerciseId: 99, weightKg: 200 }), // another exercise
@@ -174,11 +192,7 @@ describe('personalRecords', () => {
   });
 
   it('finds the best single-workout volume', () => {
-    const rows = [
-      row({ sessionId: 1, volumeKg: 500 }),
-      row({ sessionId: 1, volumeKg: 500 }),
-      row({ sessionId: 2, sessionDate: '2026-12-03', volumeKg: 900 }),
-    ];
+    const rows = [row({ sessionId: 1, volumeKg: 500 }), row({ sessionId: 1, volumeKg: 500 }), row({ sessionId: 2, sessionDate: '2026-12-03', volumeKg: 900 })];
     expect(personalRecords(rows)[0]?.bestSessionVolume).toEqual({ volumeKg: 1000, date: '2026-12-01', sessionId: 1 });
   });
 });
@@ -257,8 +271,6 @@ describe('History totals', () => {
     expect(notCountedNote(listTotals([listed('completed', 1)]))).toBe('');
     expect(notCountedNote(listTotals([listed('completed', 1), listed('cancelled', 2)]))).toBe(', plus 1 cancelled (not counted)');
     expect(notCountedNote(listTotals([listed('expired', 0), listed('expired', 0)]))).toBe(', plus 2 with no set done (not counted)');
-    expect(notCountedNote(listTotals([listed('cancelled', 0), listed('expired', 0)]))).toBe(
-      ', plus 1 cancelled and 1 with no set done (not counted)',
-    );
+    expect(notCountedNote(listTotals([listed('cancelled', 0), listed('expired', 0)]))).toBe(', plus 1 cancelled and 1 with no set done (not counted)');
   });
 });

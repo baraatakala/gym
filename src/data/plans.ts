@@ -39,9 +39,7 @@ async function fetchPlan(id: number): Promise<PlanDetail | null> {
     name: row.name,
     notes: row.notes,
     isActive: row.is_active,
-    exercises: [...row.items]
-      .sort((a, b) => a.position - b.position)
-      .map((i) => ({ exerciseId: i.exercise_id, plannedSets: i.planned_sets, notes: i.notes })),
+    exercises: [...row.items].sort((a, b) => a.position - b.position).map((i) => ({ exerciseId: i.exercise_id, plannedSets: i.planned_sets, notes: i.notes })),
   };
 }
 

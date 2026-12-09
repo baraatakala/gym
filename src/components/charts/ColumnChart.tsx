@@ -112,9 +112,7 @@ export function ColumnChart({ data, formatValue, label, height = 240 }: ColumnCh
             </g>
           ))}
           {active !== null && <rect x={m.left + slot * active} y={m.top} width={slot} height={plotH} fill="var(--sunken)" />}
-          {data.map((d, i) =>
-            d.value > 0 ? <path key={d.key} d={columnPath(cx(i) - barW / 2, y(d.value), barW, base)} fill="var(--series-1)" /> : null,
-          )}
+          {data.map((d, i) => (d.value > 0 ? <path key={d.key} d={columnPath(cx(i) - barW / 2, y(d.value), barW, base)} fill="var(--series-1)" /> : null))}
           <line x1={m.left} x2={width - m.right} y1={base} y2={base} stroke="var(--axis)" strokeWidth={1} shapeRendering="crispEdges" />
           {axisLabels.map(({ i, x, anchor }) => (
             <text key={`x-${data[i]!.key}`} x={x} y={base + 18} textAnchor={anchor} className="fill-ink-2 text-[12px]">

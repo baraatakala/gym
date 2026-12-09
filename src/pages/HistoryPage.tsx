@@ -151,33 +151,33 @@ export function HistoryPage() {
         }
         more={
           <>
-        <SelectField label="Status" value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} fieldClassName="w-44">
-          <option value="all">All</option>
-          <option value="completed">Completed</option>
-          <option value="expired">Ended by time limit</option>
-          <option value="cancelled">Cancelled</option>
-        </SelectField>
-        <SelectField label="Plan" value={plan} onChange={(e) => setPlan(e.target.value)} fieldClassName="w-48">
-          <option value="all">All plans</option>
-          {plans.data?.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-          <option value="none">Without a plan</option>
-        </SelectField>
-        <SelectField label="Sort" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} fieldClassName="w-44">
-          {Object.entries(SORTS).map(([value, s]) => (
-            <option key={value} value={value}>
-              {s.label}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="Group by" value={group} onChange={(e) => setGroup(e.target.value as GroupKey)} fieldClassName="w-36">
-          <option value="month">Month</option>
-          <option value="week">Week</option>
-          <option value="none">No grouping</option>
-        </SelectField>
+            <SelectField label="Status" value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} fieldClassName="w-44">
+              <option value="all">All</option>
+              <option value="completed">Completed</option>
+              <option value="expired">Ended by time limit</option>
+              <option value="cancelled">Cancelled</option>
+            </SelectField>
+            <SelectField label="Plan" value={plan} onChange={(e) => setPlan(e.target.value)} fieldClassName="w-48">
+              <option value="all">All plans</option>
+              {plans.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              <option value="none">Without a plan</option>
+            </SelectField>
+            <SelectField label="Sort" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} fieldClassName="w-44">
+              {Object.entries(SORTS).map(([value, s]) => (
+                <option key={value} value={value}>
+                  {s.label}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField label="Group by" value={group} onChange={(e) => setGroup(e.target.value as GroupKey)} fieldClassName="w-36">
+              <option value="month">Month</option>
+              <option value="week">Week</option>
+              <option value="none">No grouping</option>
+            </SelectField>
           </>
         }
       />

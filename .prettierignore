@@ -1,0 +1,10 @@
+# Markdown keeps its hand-made 120-column wrap (npm run docs:check checks it), SQL is not Prettier's language,
+# and these files are generated.
+*.md
+supabase/
+public/
+src/lib/database.types.ts
+package-lock.json
+dist/
+coverage/
+tests/browser/.output/

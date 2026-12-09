@@ -16,7 +16,6 @@ const WARN_BG: [number, number, number] = [255, 240, 210];
 const WARN: [number, number, number] = [138, 86, 0];
 const MARGIN = 40;
 
-
 export interface Report {
   doc: jsPDF;
   /** Current vertical position, in points. */
@@ -48,12 +47,18 @@ export async function createReport(options: { title: string; subtitle: string; g
     heading(text) {
       ensureSpace(40);
       report.y += 10;
-      doc.setFont('helvetica', 'bold').setFontSize(13).setTextColor(...INK);
+      doc
+        .setFont('helvetica', 'bold')
+        .setFontSize(13)
+        .setTextColor(...INK);
       doc.text(text, MARGIN, report.y);
       report.y += 10;
     },
     paragraph(text) {
-      doc.setFont('helvetica', 'normal').setFontSize(10).setTextColor(...INK_2);
+      doc
+        .setFont('helvetica', 'normal')
+        .setFontSize(10)
+        .setTextColor(...INK_2);
       const lines = doc.splitTextToSize(text, contentWidth) as string[];
       ensureSpace(lines.length * 13 + 4);
       doc.text(lines, MARGIN, report.y + 10);
@@ -67,9 +72,15 @@ export async function createReport(options: { title: string; subtitle: string; g
       items.forEach(([label, value], i) => {
         const x = MARGIN + (i % columns) * width;
         const y = report.y + Math.floor(i / columns) * 44;
-        doc.setFont('helvetica', 'bold').setFontSize(17).setTextColor(...INK);
+        doc
+          .setFont('helvetica', 'bold')
+          .setFontSize(17)
+          .setTextColor(...INK);
         doc.text(value, x, y + 20);
-        doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...INK_2);
+        doc
+          .setFont('helvetica', 'normal')
+          .setFontSize(9)
+          .setTextColor(...INK_2);
         doc.text(label, x, y + 33);
       });
       report.y += rows * 44 + 6;
@@ -110,7 +121,10 @@ export async function createReport(options: { title: string; subtitle: string; g
       const tickLabel = axisFormatter(ticks);
       for (const t of ticks) {
         const y = top + height - (niceMax > 0 ? (t / niceMax) * height : 0);
-        doc.setDrawColor(...LINE).setLineWidth(0.5).line(plotLeft, y, plotLeft + plotWidth, y);
+        doc
+          .setDrawColor(...LINE)
+          .setLineWidth(0.5)
+          .line(plotLeft, y, plotLeft + plotWidth, y);
         doc.setTextColor(...INK_2).text(tickLabel(t), plotLeft - 6, y + 3, { align: 'right' });
       }
       doc.setFillColor(...SERIES);
@@ -132,7 +146,10 @@ export async function createReport(options: { title: string; subtitle: string; g
       const pages = doc.getNumberOfPages();
       for (let i = 1; i <= pages; i++) {
         doc.setPage(i);
-        doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(...INK_2);
+        doc
+          .setFont('helvetica', 'normal')
+          .setFontSize(8)
+          .setTextColor(...INK_2);
         doc.text(`Gym Tracker, ${options.title}`, MARGIN, pageHeight - 20);
         doc.text(`Page ${i} of ${pages}`, pageWidth - MARGIN, pageHeight - 20, { align: 'right' });
       }
@@ -148,11 +165,20 @@ export async function createReport(options: { title: string; subtitle: string; g
   }
 
   // Title block
-  doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...INK_2);
+  doc
+    .setFont('helvetica', 'normal')
+    .setFontSize(9)
+    .setTextColor(...INK_2);
   doc.text('Gym Tracker', MARGIN, report.y);
-  doc.setFont('helvetica', 'bold').setFontSize(22).setTextColor(...INK);
+  doc
+    .setFont('helvetica', 'bold')
+    .setFontSize(22)
+    .setTextColor(...INK);
   doc.text(options.title, MARGIN, report.y + 24);
-  doc.setFont('helvetica', 'normal').setFontSize(10).setTextColor(...INK_2);
+  doc
+    .setFont('helvetica', 'normal')
+    .setFontSize(10)
+    .setTextColor(...INK_2);
   const sub = doc.splitTextToSize(options.subtitle, contentWidth) as string[];
   doc.text(sub, MARGIN, report.y + 42);
   report.y += 42 + sub.length * 13;
@@ -161,12 +187,18 @@ export async function createReport(options: { title: string; subtitle: string; g
 
   if (options.demo) {
     doc.setFillColor(...WARN_BG).rect(MARGIN, report.y, contentWidth, 26, 'F');
-    doc.setFont('helvetica', 'bold').setFontSize(10).setTextColor(...WARN);
+    doc
+      .setFont('helvetica', 'bold')
+      .setFontSize(10)
+      .setTextColor(...WARN);
     doc.text('Demo data: sample records, not real training results.', MARGIN + 10, report.y + 17);
     report.y += 36;
   }
 
-  doc.setDrawColor(...LINE).setLineWidth(0.75).line(MARGIN, report.y, pageWidth - MARGIN, report.y);
+  doc
+    .setDrawColor(...LINE)
+    .setLineWidth(0.75)
+    .line(MARGIN, report.y, pageWidth - MARGIN, report.y);
   report.y += 8;
   return report;
 }

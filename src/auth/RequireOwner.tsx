@@ -53,8 +53,8 @@ export function RequireOwner() {
       <FullScreen>
         <h1 className="display text-[40px]">This account can’t open the tracker</h1>
         <p className="text-[16px] text-ink-2">
-          The tracker belongs to one owner. You’re signed in as <strong className="text-ink">{session?.user.email ?? 'another user'}</strong>, which
-          isn’t that account.
+          The tracker belongs to one owner. You’re signed in as <strong className="text-ink">{session?.user.email ?? 'another user'}</strong>, which isn’t that
+          account.
         </p>
         <SignOutButton />
       </FullScreen>

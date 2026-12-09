@@ -11,10 +11,7 @@ export function ActiveWorkoutBar({ session }: { session: SessionSummary }) {
   const total = session.completedSets + session.skippedSets + session.remainingSets;
   const paused = session.status === 'paused';
   return (
-    <Link
-      to={`/workout/${session.id}`}
-      className="flex items-center gap-3 bg-now px-4 py-2.5 text-now-ink hover:brightness-95 lg:mx-10 lg:mt-6 lg:rounded-xl"
-    >
+    <Link to={`/workout/${session.id}`} className="flex items-center gap-3 bg-now px-4 py-2.5 text-now-ink hover:brightness-95 lg:mx-10 lg:mt-6 lg:rounded-xl">
       {paused && <Pause className="size-5 shrink-0" aria-hidden />}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-bold">{session.title}</span>

@@ -65,7 +65,14 @@ describe('suggestSet', () => {
     exercise: { id: 10, name: 'Lat Pulldown', primaryMuscle: 'Back', equipment: 'Cable', isBodyweight },
     sets,
   });
-  const lastTime = { sessionId: 7, startedAt: '2026-12-01T05:00:00Z', sets: [{ setNumber: 1, weightKg: 55, reps: 10 }, { setNumber: 2, weightKg: 57.5, reps: 8 }] };
+  const lastTime = {
+    sessionId: 7,
+    startedAt: '2026-12-01T05:00:00Z',
+    sets: [
+      { setNumber: 1, weightKg: 55, reps: 10 },
+      { setNumber: 2, weightKg: 57.5, reps: 8 },
+    ],
+  };
 
   it('repeats the set just done in this exercise', () => {
     const sets = [set(1, 'completed', 60, 9), set(2, 'planned')];

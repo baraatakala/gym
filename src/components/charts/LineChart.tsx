@@ -172,30 +172,14 @@ export function LineChart({ points, series, formatValue, formatTick, label, zero
                   const isEnd = i === lastOf(s)?.i;
                   const isActive = i === active;
                   if (!showMarkers && !isEnd && !isActive) return null;
-                  return (
-                    <circle
-                      key={i}
-                      cx={x(points[i]!.x)}
-                      cy={y(v)}
-                      r={isActive ? 5.5 : 4}
-                      fill={s.color}
-                      stroke="var(--surface)"
-                      strokeWidth={2}
-                    />
-                  );
+                  return <circle key={i} cx={x(points[i]!.x)} cy={y(v)} r={isActive ? 5.5 : 4} fill={s.color} stroke="var(--surface)" strokeWidth={2} />;
                 })}
               </g>
             ))}
             {ends
               .filter((e) => labelled.has(e.s.key))
               .map((e) => (
-                <text
-                  key={`end-${e.s.key}`}
-                  x={x(points[e.last.i]!.x) + 10}
-                  y={y(e.last.v)}
-                  dy="0.32em"
-                  className="fill-ink text-[12px] font-semibold"
-                >
+                <text key={`end-${e.s.key}`} x={x(points[e.last.i]!.x) + 10} y={y(e.last.v)} dy="0.32em" className="fill-ink text-[12px] font-semibold">
                   {formatValue(e.last.v)}
                 </text>
               ))}

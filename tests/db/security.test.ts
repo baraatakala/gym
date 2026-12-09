@@ -115,9 +115,9 @@ describe('signed-in stranger (authenticated, not the owner)', () => {
       expect(await errorOf(db.exec(`insert into body_weight (weight_kg) values (70)`))).toMatch(/row-level security/);
       expect(await errorOf(db.exec(`select start_empty_workout('Hack')`))).toMatch(/row-level security/);
       expect(await errorOf(db.exec(`select start_workout_from_plan(1)`))).toMatch(/does not exist/);
-      expect(
-        await errorOf(db.exec(`select save_workout_plan(null, 'Hack', null, jsonb_build_array(jsonb_build_object('exercise_id', 1)))`)),
-      ).toMatch(/row-level security/);
+      expect(await errorOf(db.exec(`select save_workout_plan(null, 'Hack', null, jsonb_build_array(jsonb_build_object('exercise_id', 1)))`))).toMatch(
+        /row-level security/,
+      );
       // Updates and deletes silently match zero rows under RLS.
       const upd = await db.query(`update exercises set name = 'Hacked'`);
       const del = await db.query(`delete from body_weight`);

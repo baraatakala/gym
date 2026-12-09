@@ -36,23 +36,8 @@ export function LoginPage() {
       <p className="mt-3 text-[16px] text-ink-2">Sign in to log today’s training.</p>
 
       <form onSubmit={submit} className="mt-8 flex flex-col gap-4" noValidate>
-        <TextField
-          label="Email"
-          type="email"
-          autoComplete="username"
-          inputMode="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <TextField
-          label="Password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
+        <TextField label="Email" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <TextField label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         {error && (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[15px] text-ink">
             {error}

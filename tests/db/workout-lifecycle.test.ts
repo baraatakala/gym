@@ -12,17 +12,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import {
-  applyMigrations,
-  asOwner,
-  buildDb,
-  cloneDb,
-  errorOf,
-  listMigrations,
-  one,
-  snapshotDb,
-  withTriggersDisabled,
-} from './harness';
+import { applyMigrations, asOwner, buildDb, cloneDb, errorOf, listMigrations, one, snapshotDb, withTriggersDisabled } from './harness';
 
 const BASELINE = listMigrations()[0]!.version;
 let template: Blob;
@@ -55,9 +45,7 @@ interface SetRow {
 }
 
 async function startPlan(): Promise<number> {
-  const r = await ownerOne<{ id: number }>(
-    `select start_workout_from_plan((select id from workout_plans where name = 'Back + Biceps'))::int as id`,
-  );
+  const r = await ownerOne<{ id: number }>(`select start_workout_from_plan((select id from workout_plans where name = 'Back + Biceps'))::int as id`);
   return r.id;
 }
 
@@ -71,9 +59,7 @@ async function setsOf(sid: number): Promise<SetRow[]> {
 }
 
 async function exerciseStatuses(sid: number): Promise<string[]> {
-  const r = await db.query<{ status: string }>(
-    `select status from workout_exercises where session_id = ${sid} order by position`,
-  );
+  const r = await db.query<{ status: string }>(`select status from workout_exercises where session_id = ${sid} order by position`);
   return r.rows.map((x) => x.status);
 }
 
@@ -100,9 +86,7 @@ async function fabricate(sid: number, t: { started: string; activity: string; pa
 }
 
 async function expectExpiry(sid: number, at: string, reason: string, pauseSeconds = 0) {
-  const ov = await ownerOne(
-    `select expires_at = ${at} as at_ok, expiry_reason from workout_session_overview where id = ${sid}`,
-  );
+  const ov = await ownerOne(`select expires_at = ${at} as at_ok, expiry_reason from workout_session_overview where id = ${sid}`);
   expect(ov).toEqual({ at_ok: true, expiry_reason: reason });
   expect((await ownerOne<{ n: number }>(`select expire_stale_workout_sessions() as n`)).n).toBe(1);
   const s = await one(
@@ -136,9 +120,7 @@ describe('starting a workout', () => {
   });
 
   it('AUD-06: a directly inserted session starts now and in progress; completed or demo inserts are refused', async () => {
-    expect(await ownerErr(`insert into workout_sessions (title, status, ended_at) values ('Done', 'completed', now())`)).toMatch(
-      /must start in progress/,
-    );
+    expect(await ownerErr(`insert into workout_sessions (title, status, ended_at) values ('Done', 'completed', now())`)).toMatch(/must start in progress/);
     expect(await ownerErr(`insert into workout_sessions (title, is_demo) values ('Demo', true)`)).toMatch(/Demonstration workouts/);
 
     await owner(() =>
@@ -181,12 +163,8 @@ describe('starting a workout', () => {
     ]);
 
     await owner(() => db.exec(`update exercises set is_active = false where name = 'Seated Cable Row'`));
-    expect(await ownerErr(`select add_exercise_to_workout(${sid}, (select id from exercises where name = 'Seated Cable Row'))`)).toMatch(
-      /archived/,
-    );
-    expect(await ownerErr(`select add_exercise_to_workout(${sid}, (select id from exercises where name = 'Barbell Curl'), 0)`)).toMatch(
-      /between 1 and 20/,
-    );
+    expect(await ownerErr(`select add_exercise_to_workout(${sid}, (select id from exercises where name = 'Seated Cable Row'))`)).toMatch(/archived/);
+    expect(await ownerErr(`select add_exercise_to_workout(${sid}, (select id from exercises where name = 'Barbell Curl'), 0)`)).toMatch(/between 1 and 20/);
   });
 });
 
@@ -214,24 +192,16 @@ describe('recording sets', () => {
     // Partly done, rest skipped → the exercise counts as completed.
     const third = sets.filter((x) => x.pos === 3);
     await completeSet(third[0]!.id);
-    await owner(() =>
-      db.exec(`update workout_sets set status = 'skipped' where workout_exercise_id = ${third[0]!.we_id} and status = 'planned'`),
-    );
+    await owner(() => db.exec(`update workout_sets set status = 'skipped' where workout_exercise_id = ${third[0]!.we_id} and status = 'planned'`));
     expect((await exerciseStatuses(sid))[2]).toBe('completed');
   });
 
   it('AUD-03: an exercise status cannot be set by hand against its sets', async () => {
     const sid = await startPlan();
-    expect(await ownerErr(`update workout_exercises set status = 'completed' where session_id = ${sid} and position = 1`)).toMatch(
-      /follows its sets/,
-    );
-    expect(await ownerErr(`update workout_exercises set status = 'skipped' where session_id = ${sid} and position = 1`)).toMatch(
-      /follows its sets/,
-    );
+    expect(await ownerErr(`update workout_exercises set status = 'completed' where session_id = ${sid} and position = 1`)).toMatch(/follows its sets/);
+    expect(await ownerErr(`update workout_exercises set status = 'skipped' where session_id = ${sid} and position = 1`)).toMatch(/follows its sets/);
     expect(
-      await ownerErr(
-        `insert into workout_exercises (session_id, exercise_id, position, planned_sets, status) values (${sid}, 1, 99, 1, 'completed')`,
-      ),
+      await ownerErr(`insert into workout_exercises (session_id, exercise_id, position, planned_sets, status) values (${sid}, 1, 99, 1, 'completed')`),
     ).toMatch(/starts as pending/);
   });
 
@@ -256,12 +226,8 @@ describe('recording sets', () => {
     const sid = await startPlan();
     const [a] = await setsOf(sid);
     expect(await ownerErr(`update workout_sets set status = 'completed' where id = ${a!.id}`)).toMatch(/workout_sets_completed_complete/);
-    expect(await ownerErr(`update workout_sets set status = 'completed', weight_kg = 1001, reps = 5 where id = ${a!.id}`)).toMatch(
-      /workout_sets_weight_max/,
-    );
-    expect(await ownerErr(`update workout_sets set status = 'completed', weight_kg = 100, reps = 1001 where id = ${a!.id}`)).toMatch(
-      /workout_sets_reps_max/,
-    );
+    expect(await ownerErr(`update workout_sets set status = 'completed', weight_kg = 1001, reps = 5 where id = ${a!.id}`)).toMatch(/workout_sets_weight_max/);
+    expect(await ownerErr(`update workout_sets set status = 'completed', weight_kg = 100, reps = 1001 where id = ${a!.id}`)).toMatch(/workout_sets_reps_max/);
     expect(await ownerErr(`insert into body_weight (weight_kg) values (7.5)`)).toMatch(/body_weight_weight_range/);
     expect(await ownerErr(`insert into body_weight (weight_kg) values (450)`)).toMatch(/body_weight_weight_range/);
     expect(await ownerErr(`insert into body_weight (weight_kg) values (74.3)`)).toBeNull();
@@ -359,16 +325,11 @@ describe('finishing a workout', () => {
     const sid = await startPlan();
     const [a] = await setsOf(sid);
     await owner(() => db.exec(`select pause_workout_session(${sid})`));
-    expect(await ownerErr(`update workout_sets set status = 'completed', weight_kg = 50, reps = 10 where id = ${a!.id}`)).toMatch(
-      /active, unpaused session/,
-    );
+    expect(await ownerErr(`update workout_sets set status = 'completed', weight_kg = 50, reps = 10 where id = ${a!.id}`)).toMatch(/active, unpaused session/);
     expect(await ownerErr(`select complete_workout_session(${sid})`)).toMatch(/Only an active, unpaused session/);
 
     // Pretend the pause began 10 minutes ago (0 if that would cross Dubai midnight).
-    const { shift } = await one<{ shift: number }>(
-      db,
-      `select case when (now() at time zone 'Asia/Dubai')::time >= time '00:20' then 600 else 0 end as shift`,
-    );
+    const { shift } = await one<{ shift: number }>(db, `select case when (now() at time zone 'Asia/Dubai')::time >= time '00:20' then 600 else 0 end as shift`);
     await withTriggersDisabled(
       db,
       `update workout_sessions set started_at = started_at - make_interval(secs => ${shift + 60}),
@@ -390,18 +351,14 @@ describe('finishing a workout', () => {
 describe('server-owned timing and immutable history', () => {
   it('AUD-07: timing columns of an open workout cannot be edited directly', async () => {
     const sid = await startPlan();
-    expect(await ownerErr(`update workout_sessions set started_at = started_at - interval '1 minute' where id = ${sid}`)).toMatch(
-      /managed by the database/,
-    );
-    expect(await ownerErr(`update workout_sessions set accumulated_pause_seconds = 30 where id = ${sid}`)).toMatch(
-      /managed by the database/,
-    );
+    expect(await ownerErr(`update workout_sessions set started_at = started_at - interval '1 minute' where id = ${sid}`)).toMatch(/managed by the database/);
+    expect(await ownerErr(`update workout_sessions set accumulated_pause_seconds = 30 where id = ${sid}`)).toMatch(/managed by the database/);
     expect(await ownerErr(`update workout_sessions set last_activity_at = last_activity_at - interval '1 second' where id = ${sid}`)).toMatch(
       /cannot move backwards/,
     );
-    expect(
-      await ownerErr(`update workout_sessions set status = 'paused', started_at = started_at - interval '1 minute' where id = ${sid}`),
-    ).toMatch(/Only the status can change/);
+    expect(await ownerErr(`update workout_sessions set status = 'paused', started_at = started_at - interval '1 minute' where id = ${sid}`)).toMatch(
+      /Only the status can change/,
+    );
     expect(await ownerErr(`update workout_sessions set title = 'Heavy pull', notes = 'felt good' where id = ${sid}`)).toBeNull();
   });
 
@@ -419,9 +376,7 @@ describe('server-owned timing and immutable history', () => {
     await completeSet(sets[0]!.id);
     await owner(() => db.exec(`select complete_workout_session(${sid}, true)`));
 
-    expect(await ownerErr(`update workout_sessions set started_at = started_at - interval '20 minutes' where id = ${sid}`)).toMatch(
-      /only its title and notes/,
-    );
+    expect(await ownerErr(`update workout_sessions set started_at = started_at - interval '20 minutes' where id = ${sid}`)).toMatch(/only its title and notes/);
     expect(await ownerErr(`update workout_sessions set accumulated_pause_seconds = 99 where id = ${sid}`)).toMatch(/only its title and notes/);
     expect(await ownerErr(`update workout_sessions set is_demo = true where id = ${sid}`)).toMatch(/only its title and notes/);
     expect(await ownerErr(`update workout_sessions set status = 'cancelled' where id = ${sid}`)).toMatch(/cannot change status/);
@@ -434,10 +389,7 @@ describe('server-owned timing and immutable history', () => {
     const sid = await startPlan();
     await completeSet((await setsOf(sid))[0]!.id);
     await owner(() => db.exec(`select complete_workout_session(${sid}, true)`));
-    await withTriggersDisabled(
-      db,
-      `update workout_sessions set started_at = ended_at - interval '170 minutes', last_activity_at = ended_at where id = ${sid}`,
-    );
+    await withTriggersDisabled(db, `update workout_sessions set started_at = ended_at - interval '170 minutes', last_activity_at = ended_at where id = ${sid}`);
     await db.exec(`update tracker_settings set max_session_minutes = 60`);
     expect(await ownerErr(`update workout_sessions set notes = 'Long one' where id = ${sid}`)).toBeNull();
   });
@@ -484,9 +436,7 @@ describe('automatic expiry (deterministic clock times on yesterday’s Dubai dat
     await fabricate(sid, { started: dubai(d, '10:00'), activity: dubai(d, '10:20') });
 
     expect(await ownerErr(`delete from workout_sets where id = ${sets[2]!.id}`)).toMatch(/has expired/);
-    expect(await ownerErr(`update workout_sets set status = 'completed', weight_kg = 40, reps = 8 where id = ${sets[0]!.id}`)).toMatch(
-      /has expired/,
-    );
+    expect(await ownerErr(`update workout_sets set status = 'completed', weight_kg = 40, reps = 8 where id = ${sets[0]!.id}`)).toMatch(/has expired/);
     // Lifecycle RPCs expire the session first, then refuse (the error rolls the call back;
     // the app then calls expire_stale_workout_sessions, as the cron job would).
     expect(await ownerErr(`select complete_workout_session(${sid})`)).toMatch(/Only an active, unpaused session/);
@@ -496,9 +446,7 @@ describe('automatic expiry (deterministic clock times on yesterday’s Dubai dat
   it('a fresh workout is left alone by the expiry job and cannot be marked expired by hand', async () => {
     const sid = await startPlan();
     expect((await ownerOne<{ n: number }>(`select expire_stale_workout_sessions() as n`)).n).toBe(0);
-    expect(await ownerErr(`update workout_sessions set status = 'expired' where id = ${sid}`)).toMatch(
-      /cannot be marked expired before/,
-    );
+    expect(await ownerErr(`update workout_sessions set status = 'expired' where id = ${sid}`)).toMatch(/cannot be marked expired before/);
   });
 
   it('AUD-20: the single deadline rule picks the earliest limit (ties: pause, inactivity, duration, midnight)', async () => {
@@ -554,9 +502,9 @@ describe('plans', () => {
         `select save_workout_plan(${pid}, 'Back + Biceps', null, jsonb_build_array(jsonb_build_object('exercise_id', 1), jsonb_build_object('exercise_id', 1)))`,
       ),
     ).toMatch(/only once/);
-    expect(
-      await ownerErr(`select save_workout_plan(null, '  back + biceps ', null, jsonb_build_array(jsonb_build_object('exercise_id', 1)))`),
-    ).toMatch(/workout_plans_name_ci_uq/);
+    expect(await ownerErr(`select save_workout_plan(null, '  back + biceps ', null, jsonb_build_array(jsonb_build_object('exercise_id', 1)))`)).toMatch(
+      /workout_plans_name_ci_uq/,
+    );
   });
 });
 
@@ -651,17 +599,13 @@ describe('reporting views', () => {
     await owner(() => db.exec(`select complete_workout_session(${sid}, true)`));
 
     const cat = (
-      await owner(() =>
-        db.query(`select name, plan_count, history_count, last_performed_at is not null as performed from exercise_catalog order by id`),
-      )
+      await owner(() => db.query(`select name, plan_count, history_count, last_performed_at is not null as performed from exercise_catalog order by id`))
     ).rows;
     expect(cat[0]).toEqual({ name: 'Lat Pulldown', plan_count: 1, history_count: 1, performed: true });
     expect(cat[5]).toEqual({ name: 'Seated Biceps Curl', plan_count: 1, history_count: 1, performed: false });
 
     expect(
-      await ownerOne(
-        `select exercise_count, planned_set_count, session_count, has_history from workout_plan_overview where name = 'Back + Biceps'`,
-      ),
+      await ownerOne(`select exercise_count, planned_set_count, session_count, has_history from workout_plan_overview where name = 'Back + Biceps'`),
     ).toEqual({ exercise_count: 6, planned_set_count: 18, session_count: 1, has_history: true });
   });
 });

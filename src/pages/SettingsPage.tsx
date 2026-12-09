@@ -47,7 +47,9 @@ function TimeFormat({ settings }: { settings: Settings }) {
       <Segmented
         label="Time format"
         value={update.isPending && update.variables ? update.variables : settings.timeFormat}
-        onChange={(value) => update.mutate(value, { onSuccess: () => toast.success(value === '12h' ? 'Times now show as 4:05 PM.' : 'Times now show as 16:05.') })}
+        onChange={(value) =>
+          update.mutate(value, { onSuccess: () => toast.success(value === '12h' ? 'Times now show as 4:05 PM.' : 'Times now show as 16:05.') })
+        }
         options={[
           { value: '24h', label: '24-hour, 16:05' },
           { value: '12h', label: '12-hour, 4:05 PM' },
@@ -60,7 +62,9 @@ function TimeFormat({ settings }: { settings: Settings }) {
 function Limits({ settings }: { settings: Settings }) {
   return (
     <Block title="Workout limits">
-      <p className="mb-3 text-[15px] text-ink-2">The database applies these to every workout, so an open workout can’t run on forever. A workout ends on its own when:</p>
+      <p className="mb-3 text-[15px] text-ink-2">
+        The database applies these to every workout, so an open workout can’t run on forever. A workout ends on its own when:
+      </p>
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[15px]">
         <li>{settings.inactivityMinutes} minutes pass without a set being logged</li>
         <li>a pause lasts longer than {settings.maxPauseMinutes} minutes</li>

@@ -12,12 +12,7 @@ export function FilterBar({ primary, more, activeCount }: { primary: ReactNode; 
   return (
     <div className="mb-6 flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-line pb-5">
       {primary}
-      <Button
-        className="sm:hidden"
-        aria-expanded={open}
-        icon={<SlidersHorizontal className="size-4" aria-hidden />}
-        onClick={() => setOpen((v) => !v)}
-      >
+      <Button className="sm:hidden" aria-expanded={open} icon={<SlidersHorizontal className="size-4" aria-hidden />} onClick={() => setOpen((v) => !v)}>
         {open ? 'Fewer filters' : activeCount > 0 ? `More filters (${activeCount})` : 'More filters'}
       </Button>
       <div className={cx('contents', !open && 'max-sm:hidden')}>{more}</div>

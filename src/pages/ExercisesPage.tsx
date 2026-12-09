@@ -67,7 +67,12 @@ export function ExercisesPage() {
           ))}
         </SelectField>
         {archivedCount > 0 && (
-          <Checkbox className="h-11 items-center" label={`Show archived (${archivedCount})`} checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+          <Checkbox
+            className="h-11 items-center"
+            label={`Show archived (${archivedCount})`}
+            checked={showArchived}
+            onChange={(e) => setShowArchived(e.target.checked)}
+          />
         )}
       </div>
 
@@ -88,7 +93,12 @@ export function ExercisesPage() {
       )}
 
       {editing !== null && (
-        <ExerciseDialog key={editing === 'new' ? 'new' : editing.id} exercise={editing === 'new' ? null : editing} muscles={muscles} onClose={() => setEditing(null)} />
+        <ExerciseDialog
+          key={editing === 'new' ? 'new' : editing.id}
+          exercise={editing === 'new' ? null : editing}
+          muscles={muscles}
+          onClose={() => setEditing(null)}
+        />
       )}
     </div>
   );
@@ -211,7 +221,13 @@ function ExerciseDialog({ exercise, muscles, onClose }: { exercise: CatalogExerc
       }
     >
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-        <TextField label="Name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} error={submitted && !name.trim() ? 'Give the exercise a name.' : null} />
+        <TextField
+          label="Name"
+          value={name}
+          maxLength={80}
+          onChange={(e) => setName(e.target.value)}
+          error={submitted && !name.trim() ? 'Give the exercise a name.' : null}
+        />
         <TextField
           label="Main muscle"
           list={listId}

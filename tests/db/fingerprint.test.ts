@@ -29,9 +29,7 @@ async function diff(snapshot: Snapshot, upTo?: string) {
   const db = await buildDb({ upTo, seed: false, users: false });
   try {
     const fp = await fingerprint(db);
-    const mismatched = Object.keys({ ...snapshot.hashes, ...fp.hashes }).filter(
-      (k) => snapshot.hashes[k] !== fp.hashes[k],
-    );
+    const mismatched = Object.keys({ ...snapshot.hashes, ...fp.hashes }).filter((k) => snapshot.hashes[k] !== fp.hashes[k]);
     // Print the local side of every mismatching section to make drift easy to diagnose.
     for (const k of mismatched) {
       console.error(`\n[fingerprint] section "${k}" differs. Local (migrations) value:\n` + JSON.stringify(fp.fingerprint[k], null, 2));

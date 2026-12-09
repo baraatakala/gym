@@ -12,13 +12,14 @@ export function ConfigErrorScreen({ problem }: { problem: 'missing' | 'secret-ke
       {problem === 'secret-key' ? (
         <p className="text-[16px]">
           This build was given a Supabase <strong>secret</strong> (service-role) key. That key bypasses every security rule, so the app refuses to use it in a
-          browser. Set <code className="rounded bg-sunken px-1.5">VITE_SUPABASE_PUBLISHABLE_KEY</code> to the project’s <strong>publishable</strong> key
-          (it starts with <code className="rounded bg-sunken px-1.5">sb_publishable_</code>), rotate the secret key in Supabase, and build again.
+          browser. Set <code className="rounded bg-sunken px-1.5">VITE_SUPABASE_PUBLISHABLE_KEY</code> to the project’s <strong>publishable</strong> key (it
+          starts with <code className="rounded bg-sunken px-1.5">sb_publishable_</code>), rotate the secret key in Supabase, and build again.
         </p>
       ) : (
         <p className="text-[16px]">
-          Set <code className="rounded bg-sunken px-1.5">VITE_SUPABASE_URL</code> and <code className="rounded bg-sunken px-1.5">VITE_SUPABASE_PUBLISHABLE_KEY</code>{' '}
-          (in <code className="rounded bg-sunken px-1.5">.env.local</code>, or in the hosting provider’s environment variables), then build again.
+          Set <code className="rounded bg-sunken px-1.5">VITE_SUPABASE_URL</code> and{' '}
+          <code className="rounded bg-sunken px-1.5">VITE_SUPABASE_PUBLISHABLE_KEY</code> (in <code className="rounded bg-sunken px-1.5">.env.local</code>, or
+          in the hosting provider’s environment variables), then build again.
         </p>
       )}
     </main>

@@ -168,7 +168,12 @@ function LiveWorkout({ session, exercises }: { session: SessionSummary; exercise
             <CompactClock session={session} />
           </div>
           {paused ? (
-            <Button variant="now" icon={<Play className="size-4" aria-hidden />} loading={sessionAction.isPending} onClick={() => sessionAction.mutate('resume')}>
+            <Button
+              variant="now"
+              icon={<Play className="size-4" aria-hidden />}
+              loading={sessionAction.isPending}
+              onClick={() => sessionAction.mutate('resume')}
+            >
               Resume
             </Button>
           ) : (
@@ -193,7 +198,13 @@ function LiveWorkout({ session, exercises }: { session: SessionSummary; exercise
             <p className="flex-1 text-[15px]">
               <strong>Paused.</strong> Sets are locked until you resume.
             </p>
-            <Button variant="now" size="lg" icon={<Play className="size-5" aria-hidden />} loading={sessionAction.isPending} onClick={() => sessionAction.mutate('resume')}>
+            <Button
+              variant="now"
+              size="lg"
+              icon={<Play className="size-5" aria-hidden />}
+              loading={sessionAction.isPending}
+              onClick={() => sessionAction.mutate('resume')}
+            >
               Resume workout
             </Button>
           </div>
@@ -387,7 +398,9 @@ function TimingPanel({ session, settings }: { session: SessionSummary; settings:
         <p className={cx('mt-3 flex items-start gap-2 text-[15px]', soon ? 'font-semibold text-warn' : 'text-ink-2')}>
           {soon && <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />}
           <span>
-            {soon ? `Ends in ${formatDuration(Math.max(0, remaining))}, at ${fmt.time(session.expiresAt)}` : `Ends on its own at ${fmt.time(session.expiresAt)}`}{' '}
+            {soon
+              ? `Ends in ${formatDuration(Math.max(0, remaining))}, at ${fmt.time(session.expiresAt)}`
+              : `Ends on its own at ${fmt.time(session.expiresAt)}`}{' '}
             ({expiryReasonText(session.expiryReason, settings)}).
           </span>
         </p>

@@ -55,7 +55,7 @@ export function toSessionSummary(r: OverviewRow, fetchedAt: number): SessionSumm
   };
 }
 
-const notNull = <T,>(x: T | null): x is T => x !== null;
+const notNull = <T>(x: T | null): x is T => x !== null;
 
 /** Closes every open workout whose time limit has passed (the database decides). */
 export async function expireStaleWorkouts(): Promise<void> {
@@ -65,12 +65,7 @@ export async function expireStaleWorkouts(): Promise<void> {
 async function fetchActiveSession(): Promise<SessionSummary | null> {
   await expireStaleWorkouts();
   const rows = must(
-    await supabase
-      .from('workout_session_overview')
-      .select('*')
-      .in('status', ['in_progress', 'paused'])
-      .order('started_at', { ascending: false })
-      .limit(1),
+    await supabase.from('workout_session_overview').select('*').in('status', ['in_progress', 'paused']).order('started_at', { ascending: false }).limit(1),
   );
   const row = rows[0];
   return row ? toSessionSummary(row, Date.now()) : null;
@@ -115,16 +110,14 @@ async function fetchSessionExercises(sessionId: number): Promise<WorkoutExercise
     },
     sets: [...r.sets]
       .sort((a, b) => a.set_number - b.set_number)
-      .map(
-        (s): WorkoutSet => ({
-          id: s.id,
-          setNumber: s.set_number,
-          status: s.status as SetStatus,
-          weightKg: s.weight_kg,
-          reps: s.reps,
-          performedAt: s.performed_at,
-        }),
-      ),
+      .map((s): WorkoutSet => ({
+        id: s.id,
+        setNumber: s.set_number,
+        status: s.status as SetStatus,
+        weightKg: s.weight_kg,
+        reps: s.reps,
+        performedAt: s.performed_at,
+      })),
   }));
 }
 
@@ -249,7 +242,11 @@ export interface SessionFilters {
 async function fetchSessions(f: SessionFilters): Promise<SessionSummary[]> {
   const fetchedAt = Date.now();
   const rows = await fetchAll<OverviewRow>((from, to) => {
-    let q = supabase.from('workout_session_overview').select('*').in('status', [...f.statuses]).lte('started_on', f.to);
+    let q = supabase
+      .from('workout_session_overview')
+      .select('*')
+      .in('status', [...f.statuses])
+      .lte('started_on', f.to);
     if (f.from) q = q.gte('started_on', f.from);
     if (!f.includeDemo) q = q.eq('is_demo', false);
     if (f.planId === 'none') q = q.is('workout_plan_id', null);

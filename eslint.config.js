@@ -10,12 +10,7 @@ export default defineConfig([
   globalIgnores(['dist', 'coverage', 'node_modules', 'src/lib/database.types.ts', 'tests/browser/.output']),
   {
     files: ['src/**/*.{ts,tsx}'],
-    extends: [
-      js.configs.recommended,
-      tseslint.configs.recommended,
-      reactHooks.configs.flat['recommended-latest'],
-      reactRefresh.configs.vite,
-    ],
+    extends: [js.configs.recommended, tseslint.configs.recommended, reactHooks.configs.flat['recommended-latest'], reactRefresh.configs.vite],
     languageOptions: { ecmaVersion: 2023, globals: globals.browser },
   },
   {

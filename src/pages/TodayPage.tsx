@@ -157,7 +157,14 @@ function RecentSection() {
   const recent = useRecentSessions(5, showDemo);
   return (
     <section aria-labelledby="recent-title">
-      <SectionTitle id="recent-title" aside={<Link to="/history" className="font-semibold text-ink underline-offset-4 hover:underline">All history</Link>}>
+      <SectionTitle
+        id="recent-title"
+        aside={
+          <Link to="/history" className="font-semibold text-ink underline-offset-4 hover:underline">
+            All history
+          </Link>
+        }
+      >
         Recent workouts
       </SectionTitle>
       {recent.isPending ? (
@@ -255,7 +262,14 @@ function BodyWeightQuick() {
 
   return (
     <section aria-labelledby="weight-title">
-      <SectionTitle id="weight-title" aside={<Link to="/body-weight" className="font-semibold text-ink underline-offset-4 hover:underline">All readings</Link>}>
+      <SectionTitle
+        id="weight-title"
+        aside={
+          <Link to="/body-weight" className="font-semibold text-ink underline-offset-4 hover:underline">
+            All readings
+          </Link>
+        }
+      >
         Body weight
       </SectionTitle>
       {weights.isError ? (
@@ -266,8 +280,7 @@ function BodyWeightQuick() {
           <span className="block text-[14px] text-ink-2">Latest, {fmt.dateTime(latest.measuredAt)}</span>
           {change && (
             <span className="block text-[14px] text-ink-2">
-              {change.deltaKg === 0 ? 'No change' : `${change.deltaKg > 0 ? '+' : '−'}${formatKg(Math.abs(change.deltaKg), 1)}`} since{' '}
-              {fmt.day(change.since)}
+              {change.deltaKg === 0 ? 'No change' : `${change.deltaKg > 0 ? '+' : '−'}${formatKg(Math.abs(change.deltaKg), 1)}`} since {fmt.day(change.since)}
             </span>
           )}
         </p>

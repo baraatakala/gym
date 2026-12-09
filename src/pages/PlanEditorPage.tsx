@@ -89,7 +89,18 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pt-4 sm:px-6 lg:px-10 lg:pt-10">
-      <ButtonLink to="/plans" variant="ghost" className="-ml-3 mb-2" icon={<ChevronLeft className="size-5" aria-hidden />} onClick={(e) => { if (dirty) { e.preventDefault(); setConfirmLeave(true); } }}>
+      <ButtonLink
+        to="/plans"
+        variant="ghost"
+        className="-ml-3 mb-2"
+        icon={<ChevronLeft className="size-5" aria-hidden />}
+        onClick={(e) => {
+          if (dirty) {
+            e.preventDefault();
+            setConfirmLeave(true);
+          }
+        }}
+      >
         Plans
       </ButtonLink>
       <h1 className="display mb-6 text-[40px] sm:text-[52px]">{initial ? 'Edit plan' : 'New plan'}</h1>

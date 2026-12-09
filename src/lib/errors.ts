@@ -50,8 +50,7 @@ const REWORDED: Readonly<Record<string, string>> = {
   'This workout session has expired. Expire it before recording more activity':
     'This workout has ended: it passed one of its time limits, so nothing more can be recorded in it.',
   'This workout has expired; it can no longer be changed': 'This workout has ended, so it can no longer be changed.',
-  'This workout has expired; it cannot be paused, resumed, completed or cancelled':
-    'This workout has ended: it passed one of its time limits.',
+  'This workout has expired; it cannot be paused, resumed, completed or cancelled': 'This workout has ended: it passed one of its time limits.',
   'Session is not active or has expired': 'Only a running workout can be paused.',
   'Session is not paused or has expired': 'Only a paused workout can be resumed.',
   'You can only change exercises or sets in an active, unpaused session': 'Sets can only change while the workout is running.',

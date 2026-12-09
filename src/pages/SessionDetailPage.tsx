@@ -115,9 +115,7 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
           { numeric: [2, 3, 4, 5, 6] },
         );
       }
-      report.paragraph(
-        'Estimated 1RM uses the Epley formula for loaded sets of 1 to 12 reps. Bodyweight exercises add no volume and have no 1RM estimate.',
-      );
+      report.paragraph('Estimated 1RM uses the Epley formula for loaded sets of 1 to 12 reps. Bodyweight exercises add no volume and have no 1RM estimate.');
       report.save(pdfFileName('workout', session.startedOn));
     } catch (error) {
       toast.error(errorMessage(error));
@@ -225,7 +223,9 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
                         )}
                         {(s.e1rmKg !== null || s.performedAt) && (
                           <span className="block text-[13px] text-ink-2 sm:hidden">
-                            {[s.e1rmKg !== null ? `Est. 1RM ${formatKg(s.e1rmKg, 1)}` : null, s.performedAt ? fmt.time(s.performedAt) : null].filter(Boolean).join(', ')}
+                            {[s.e1rmKg !== null ? `Est. 1RM ${formatKg(s.e1rmKg, 1)}` : null, s.performedAt ? fmt.time(s.performedAt) : null]
+                              .filter(Boolean)
+                              .join(', ')}
                           </span>
                         )}
                       </td>
@@ -238,9 +238,7 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
               </table>
             </section>
           ))}
-          <p className="text-[13px] text-ink-2">
-            Est. 1RM is an estimate (Epley formula) for loaded sets of 1 to 12 reps. Bodyweight exercises add no volume.
-          </p>
+          <p className="text-[13px] text-ink-2">Est. 1RM is an estimate (Epley formula) for loaded sets of 1 to 12 reps. Bodyweight exercises add no volume.</p>
         </div>
       )}
 
@@ -273,7 +271,11 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
         footer={
           <>
             <Button onClick={() => setDialog(null)}>Cancel</Button>
-            <Button variant="primary" loading={update.isPending} onClick={() => update.mutate({ notes: notes.trim() || null }, { onSuccess: () => setDialog(null) })}>
+            <Button
+              variant="primary"
+              loading={update.isPending}
+              onClick={() => update.mutate({ notes: notes.trim() || null }, { onSuccess: () => setDialog(null) })}
+            >
               Save notes
             </Button>
           </>
