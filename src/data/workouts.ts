@@ -104,7 +104,7 @@ export function useSession(id: number, options: { live?: boolean } = {}) {
 }
 
 const EXERCISE_SELECT =
-  'id, position, planned_sets, status, notes, exercise:exercises(id, name, primary_muscle, equipment, is_bodyweight, kind), sets:workout_sets(id, set_number, status, weight_kg, reps, duration_seconds, distance_km, performed_at)';
+  'id, position, planned_sets, status, notes, target_duration_seconds, target_speed_kmh, target_incline_percent, exercise:exercises(id, name, primary_muscle, equipment, is_bodyweight, kind), sets:workout_sets(id, set_number, status, weight_kg, reps, duration_seconds, distance_km, speed_kmh, incline_percent, performed_at)';
 
 async function fetchSessionExercises(sessionId: number): Promise<WorkoutExercise[]> {
   const rows = must(await supabase.from('workout_exercises').select(EXERCISE_SELECT).eq('session_id', sessionId).order('position'));
@@ -114,6 +114,7 @@ async function fetchSessionExercises(sessionId: number): Promise<WorkoutExercise
     plannedSets: r.planned_sets,
     status: r.status as WorkoutExercise['status'],
     notes: r.notes,
+    target: { durationSeconds: r.target_duration_seconds, speedKmh: r.target_speed_kmh, inclinePercent: r.target_incline_percent },
     exercise: {
       id: r.exercise.id,
       name: r.exercise.name,
@@ -132,6 +133,8 @@ async function fetchSessionExercises(sessionId: number): Promise<WorkoutExercise
         reps: s.reps,
         durationSeconds: s.duration_seconds,
         distanceKm: s.distance_km,
+        speedKmh: s.speed_kmh,
+        inclinePercent: s.incline_percent,
         performedAt: s.performed_at,
       })),
   }));
@@ -162,7 +165,9 @@ export interface LoggedSet {
   performedAt: string | null;
   volumeKg: number | null;
   e1rmKg: number | null;
+  /** The speed entered, or else the distance divided by the time (the view decides). */
   speedKmh: number | null;
+  inclinePercent: number | null;
 }
 
 async function fetchSessionLog(sessionId: number): Promise<LoggedSet[]> {
@@ -170,7 +175,7 @@ async function fetchSessionLog(sessionId: number): Promise<LoggedSet[]> {
     await supabase
       .from('workout_set_log')
       .select(
-        'set_id, workout_exercise_id, exercise_id, exercise_name, primary_muscle, equipment, is_bodyweight, exercise_kind, exercise_position, exercise_status, set_number, status, weight_kg, reps, duration_seconds, distance_km, performed_at, volume_kg, estimated_1rm_kg, speed_kmh',
+        'set_id, workout_exercise_id, exercise_id, exercise_name, primary_muscle, equipment, is_bodyweight, exercise_kind, exercise_position, exercise_status, set_number, status, weight_kg, reps, duration_seconds, distance_km, performed_at, volume_kg, estimated_1rm_kg, speed_kmh, incline_percent',
       )
       .eq('session_id', sessionId)
       .order('exercise_position')
@@ -199,6 +204,7 @@ async function fetchSessionLog(sessionId: number): Promise<LoggedSet[]> {
       volumeKg: r.volume_kg,
       e1rmKg: r.estimated_1rm_kg,
       speedKmh: r.speed_kmh,
+      inclinePercent: r.incline_percent,
     }));
 }
 
@@ -213,7 +219,7 @@ async function fetchLastPerformance(sessionId: number, exerciseIds: readonly num
       const rows = must(
         await supabase
           .from('workout_set_log')
-          .select('session_id, session_started_at, set_number, weight_kg, reps, duration_seconds, distance_km')
+          .select('session_id, session_started_at, set_number, weight_kg, reps, duration_seconds, distance_km, entered_speed_kmh, incline_percent')
           .eq('exercise_id', exerciseId)
           .eq('status', 'completed')
           .eq('is_demo', false)
@@ -226,7 +232,16 @@ async function fetchLastPerformance(sessionId: number, exerciseIds: readonly num
       if (!latest || latest.session_id === null || latest.session_started_at === null) return null;
       const sets = rows
         .filter((r) => r.session_id === latest.session_id && r.set_number !== null)
-        .map((r) => ({ setNumber: r.set_number!, weightKg: r.weight_kg, reps: r.reps, durationSeconds: r.duration_seconds, distanceKm: r.distance_km }));
+        .map((r) => ({
+          setNumber: r.set_number!,
+          weightKg: r.weight_kg,
+          reps: r.reps,
+          durationSeconds: r.duration_seconds,
+          distanceKm: r.distance_km,
+          // The speed as typed, never one worked out from distance and time.
+          speedKmh: r.entered_speed_kmh,
+          inclinePercent: r.incline_percent,
+        }));
       return [exerciseId, { sessionId: latest.session_id, startedAt: latest.session_started_at, sets }] as const;
     }),
   );
@@ -352,6 +367,8 @@ export interface SetPatch {
   reps?: number | null;
   duration_seconds?: number | null;
   distance_km?: number | null;
+  speed_kmh?: number | null;
+  incline_percent?: number | null;
 }
 
 /** The columns for a set's values; the other kind's columns are cleared (the database checks the kind). */
@@ -360,6 +377,8 @@ export const setValuesPatch = (v: SetValues): SetPatch => ({
   reps: v.reps,
   duration_seconds: v.durationSeconds,
   distance_km: v.distanceKm,
+  speed_kmh: v.speedKmh,
+  incline_percent: v.inclinePercent,
 });
 
 /** Updates one set; the screen changes at once and rolls back if the database refuses. */
@@ -386,6 +405,8 @@ export function useUpdateSet(sessionId: number) {
                     reps: patch.reps !== undefined ? patch.reps : s.reps,
                     durationSeconds: patch.duration_seconds !== undefined ? patch.duration_seconds : s.durationSeconds,
                     distanceKm: patch.distance_km !== undefined ? patch.distance_km : s.distanceKm,
+                    speedKmh: patch.speed_kmh !== undefined ? patch.speed_kmh : s.speedKmh,
+                    inclinePercent: patch.incline_percent !== undefined ? patch.incline_percent : s.inclinePercent,
                   }
                 : s,
             ),

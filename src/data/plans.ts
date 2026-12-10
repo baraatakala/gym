@@ -15,6 +15,8 @@ async function fetchPlans(): Promise<PlanSummary[]> {
       isActive: r.is_active ?? true,
       exerciseCount: r.exercise_count ?? 0,
       plannedSetCount: r.planned_set_count ?? 0,
+      cardioCount: r.cardio_count ?? 0,
+      plannedCardioSeconds: r.planned_cardio_seconds ?? 0,
       sessionCount: r.session_count ?? 0,
       lastStartedAt: r.last_started_at,
       hasHistory: r.has_history ?? true,
@@ -29,7 +31,9 @@ async function fetchPlan(id: number): Promise<PlanDetail | null> {
   const row = must(
     await supabase
       .from('workout_plans')
-      .select('id, name, notes, is_active, items:workout_plan_exercises(exercise_id, planned_sets, notes, position)')
+      .select(
+        'id, name, notes, is_active, items:workout_plan_exercises(exercise_id, planned_sets, notes, position, target_duration_seconds, target_speed_kmh, target_incline_percent)',
+      )
       .eq('id', id)
       .maybeSingle(),
   );
@@ -39,7 +43,14 @@ async function fetchPlan(id: number): Promise<PlanDetail | null> {
     name: row.name,
     notes: row.notes,
     isActive: row.is_active,
-    exercises: [...row.items].sort((a, b) => a.position - b.position).map((i) => ({ exerciseId: i.exercise_id, plannedSets: i.planned_sets, notes: i.notes })),
+    exercises: [...row.items]
+      .sort((a, b) => a.position - b.position)
+      .map((i) => ({
+        exerciseId: i.exercise_id,
+        plannedSets: i.planned_sets,
+        notes: i.notes,
+        target: { durationSeconds: i.target_duration_seconds, speedKmh: i.target_speed_kmh, inclinePercent: i.target_incline_percent },
+      })),
   };
 }
 
@@ -75,7 +86,14 @@ export function useSavePlan() {
           p_plan_id: input.id as number,
           p_name: input.name,
           p_notes: input.notes,
-          p_exercises: input.exercises.map((e) => ({ exercise_id: e.exerciseId, planned_sets: e.plannedSets, notes: e.notes ?? '' })),
+          p_exercises: input.exercises.map((e) => ({
+            exercise_id: e.exerciseId,
+            planned_sets: e.plannedSets,
+            notes: e.notes ?? '',
+            target_duration_seconds: e.target.durationSeconds,
+            target_speed_kmh: e.target.speedKmh,
+            target_incline_percent: e.target.inclinePercent,
+          })),
         }),
       ),
     onSettled: (_data, _error, input) => invalidatePlans(input.id),

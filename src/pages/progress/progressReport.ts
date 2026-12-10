@@ -98,7 +98,7 @@ export async function saveProgressReport({
   }
   if (timed.length > 0) {
     report.table(
-      ['Timed and cardio', 'Longest set', 'Farthest', 'Fastest', 'Workouts', 'Last done'],
+      ['Timed and cardio', 'Longest', 'Farthest', 'Fastest', 'Workouts', 'Last done'],
       timed.map((r) => [
         r.name,
         r.longest ? cell(formatTimed(r.longest.durationSeconds, r.longest.distanceKm), r.longest.date) : DASH,

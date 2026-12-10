@@ -9,7 +9,7 @@ Last updated 2026-12-11.
 |---|---|
 | Code | [github.com/baraatakala/gym](https://github.com/baraatakala/gym), branch `main`, public |
 | App | <https://gym-two-omega-44.vercel.app>: Vercel project `gym`, deployed from `main` ([Releasing](WORKFLOW.md#releasing)) |
-| Database | Supabase project `ehbwuqtkzwloffvbebco`: PostgreSQL 17, twelve migrations ([MIGRATIONS.md](MIGRATIONS.md)) |
+| Database | Supabase project `ehbwuqtkzwloffvbebco`: PostgreSQL 17, thirteen migrations ([MIGRATIONS.md](MIGRATIONS.md)) |
 | Checks | GitHub Actions `.github/workflows/ci.yml` on every push and pull request: typecheck, lint, formatting, tests, docs check, build |
 
 ## State
@@ -24,6 +24,12 @@ terms. The same change answered an outside review of the owner's data: the "inco
 names its source set (UI-21), a one-workout trend says "No trend yet" (UI-22), and the library's names and muscles
 were tidied with the owner's approval (UI-23). Released as 1.2.0; see [CHANGELOG.md](../CHANGELOG.md).
 
+**Cardio by time, speed and incline** (2026-12-11, UI-26). The owner added Running to a plan and was asked for
+"Sets 1", with nowhere to set the time or the treadmill. Now a plan asks cardio for its time, speed and incline
+instead of sets; the workout fills them in, shows the plan under the exercise and names no "Set 1"; a cardio set
+records speed and incline; the workout page, its PDF and Progress show them. Migration 13, approved by the owner,
+released as 1.3.0.
+
 **Code health** (2026-12-09). The rules that keep the code easy to change are enforced, not only written down:
 
 - the linter refuses an import that breaks the layers, for example a page calling Supabase directly;
@@ -37,8 +43,9 @@ The review behind this is ENG-01 to ENG-05 and UI-20 in
 
 **Database** (checked 2026-12-11, read-only):
 
-- Twelve migrations applied; `list_migrations` matches the files' versions and names, and all 11 sections of the
-  live schema fingerprint match what the migration files build (`npm run test:db`).
+- Thirteen migrations applied; `list_migrations` matches the files' versions and names, and all 11 sections of the
+  live schema fingerprint match what the migration files build (`npm run test:db`). The types generated from
+  production after migration 13 equal `src/lib/database.types.ts`.
 - Migrations 8 to 10 are corrections to the owner's first real workout, made outside the repository on 2026-12-10
   and recorded afterwards (ENG-06). Data corrections now go through the repository ([MIGRATIONS.md](MIGRATIONS.md),
   rule 7). The advisors report only the notices accepted in [AUDIT_LEDGER.md](AUDIT_LEDGER.md#accepted-advisor-notices).
@@ -47,7 +54,8 @@ The review behind this is ENG-01 to ENG-05 and UI-20 in
   sign-up through the API got `422 signup_disabled`, and an insert into `auth.users`, rolled back, was refused with
   `42501 New accounts are closed`. There is one account, the owner's.
 - The owner account exists, is confirmed and is registered in `private.app_owner`. The owner uses the app: 23
-  exercises (one of them cardio, added by the owner on 2026-12-11), four plans and one finished workout. No real
+  exercises (one of them cardio, Running, added by the owner on 2026-12-11 and not yet in a plan), four plans and
+  one finished workout. No real
   body-weight reading is recorded yet. The owner deleted the test workout of 2026-12-08 in the app, the first real
   use of migration 6.
 - The demonstration workout and the three demonstration body-weight readings are kept, flagged `is_demo`, and stay
@@ -74,10 +82,10 @@ That session also showed that a workout started by mistake could never be remove
 
 **Tests** (last run 2026-12-11):
 
-- `npm run check` passes: typecheck, lint, formatting, 118 unit and component tests, 100 database tests, the docs
+- `npm run check` passes: typecheck, lint, formatting, 138 unit and component tests, 112 database tests, the docs
   check.
 - `npm run build` succeeds.
-- The browser smoke check passes all 17 checks on the build, under the production Content Security Policy.
+- The browser smoke check passes all 18 checks on the build, under the production Content Security Policy.
   Supabase was mocked inside the browser, so no real data was touched.
 
 **Hosting** (checked 2026-12-09): deep links serve the app, and the headers from `vercel.json` are sent, including
@@ -106,12 +114,16 @@ secret key.
 Done since the last handoff (2026-12-09): the owner recorded a first real workout, and three corrections to it
 were applied in production before being recorded as migrations 8 to 10 (ENG-06). Timed and cardio exercises
 (migration 11) and the tidied exercise library (migration 12) were approved by the owner and released as 1.2.0. Two
-database tests no longer fail in the first 90 minutes after midnight (ENG-07).
+database tests no longer fail in the first 90 minutes after midnight (ENG-07). Cardio is planned and recorded by
+time, speed and incline (UI-26, migration 13), released as 1.3.0; the add-exercise dialog starts afresh each time
+(UI-27).
 
 ## Next steps (suggestions, not commitments)
 
 - UI-24: log a past workout (date, start and duration), with the same rules for its sets.
 - A stopwatch on timed and cardio sets, so a plank or a run fills in its own time.
+- Workout-wide counts ("15 sets left", "4 of 19 sets done", "Sets done" on a workout's page) still count a block of
+  cardio as one set. Say "sets and cardio", or count cardio apart, if it reads oddly in use.
 - Time and distance per week on Progress, beside volume, sets and workouts.
 - After a few months of real use, look at the advisors again: `workout_sets_performed_at_idx` may still be unused.
 - If Progress gets slow over long date ranges, add a per-workout, per-exercise summary view and read that instead of

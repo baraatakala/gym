@@ -4,7 +4,9 @@ import { ArrowDown, ArrowUp, ChevronLeft, Plus, X } from 'lucide-react';
 import { usePlan, useSavePlan } from '@/data/plans';
 import { useExercises } from '@/data/exercises';
 import type { PlanDetail, PlanExercise } from '@/data/types';
-import { plural } from '@/lib/format';
+import { planContents } from '@/lib/format';
+import { EXERCISE_KIND } from '@/lib/labels';
+import { NO_TARGET, toTargetDraft, validateCardioTarget, type TargetDraft } from '@/lib/setInput';
 import { Button, ButtonLink, IconButton } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { ErrorState, PageLoader } from '@/components/ui/feedback';
@@ -12,7 +14,7 @@ import { TextAreaField, TextField } from '@/components/ui/fields';
 import { Badge } from '@/components/ui/Badge';
 import { toast } from '@/lib/toast';
 import { AddExerciseDialog } from './workout/AddExerciseDialog';
-import { Stepper } from './workout/SetEditor';
+import { CardioTargetInputs, Stepper } from './workout/SetEditor';
 import { NotFoundPage } from './NotFoundPage';
 
 export function PlanEditorPage() {
@@ -34,10 +36,12 @@ export function PlanEditorPage() {
 
 interface Item extends PlanExercise {
   key: number;
+  /** A cardio exercise's target as typed; read when the plan is saved. */
+  draft: TargetDraft;
 }
 
-/** The plan row as saved, without the editor's list key. */
-const toPlanExercise = ({ exerciseId, plannedSets, notes }: Item): PlanExercise => ({ exerciseId, plannedSets, notes });
+/** What the editor compares to see whether anything changed. */
+const comparable = ({ exerciseId, plannedSets, notes, target }: PlanExercise, draft = toTargetDraft(target)) => ({ exerciseId, plannedSets, notes, draft });
 
 function PlanForm({ initial }: { initial: PlanDetail | null }) {
   const navigate = useNavigate();
@@ -45,23 +49,35 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
   const save = useSavePlan();
   const [name, setName] = useState(initial?.name ?? '');
   const [notes, setNotes] = useState(initial?.notes ?? '');
-  const [items, setItems] = useState<Item[]>(() => (initial?.exercises ?? []).map((e, i) => ({ ...e, key: i })));
+  const [items, setItems] = useState<Item[]>(() => (initial?.exercises ?? []).map((e, i) => ({ ...e, key: i, draft: toTargetDraft(e.target) })));
   const [nextKey, setNextKey] = useState(items.length);
   const [adding, setAdding] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   const byId = useMemo(() => new Map((catalog.data ?? []).map((e) => [e.id, e])), [catalog.data]);
+  const isCardio = (i: Item) => byId.get(i.exerciseId)?.kind === 'cardio';
+  // Cardio is planned by time, speed and incline: one set, whatever the editor held before.
+  const targetOf = (i: Item) => (isCardio(i) ? validateCardioTarget(i.draft) : ({ ok: true, target: NO_TARGET } as const));
   const dirty =
     name !== (initial?.name ?? '') ||
     notes !== (initial?.notes ?? '') ||
-    JSON.stringify(items.map(toPlanExercise)) !== JSON.stringify(initial?.exercises ?? []);
+    JSON.stringify(items.map((i) => comparable(i, i.draft))) !== JSON.stringify((initial?.exercises ?? []).map((e) => comparable(e)));
   const nameError = submitted && !name.trim() ? 'Give the plan a name.' : null;
   const itemsError = submitted && items.length === 0 ? 'Add at least one exercise.' : null;
-  const setsValid = items.every((i) => Number.isInteger(i.plannedSets) && i.plannedSets >= 1 && i.plannedSets <= 20);
-  const totalSets = items.reduce((t, i) => t + (Number.isFinite(i.plannedSets) ? i.plannedSets : 0), 0);
+  const setsValid = items.every((i) => isCardio(i) || (Number.isInteger(i.plannedSets) && i.plannedSets >= 1 && i.plannedSets <= 20));
+  const targetsValid = items.every((i) => targetOf(i).ok);
+  const contents = planContents({
+    exerciseCount: items.length,
+    plannedSetCount: items.reduce((t, i) => t + (!isCardio(i) && Number.isFinite(i.plannedSets) ? i.plannedSets : 0), 0),
+    cardioCount: items.filter(isCardio).length,
+    plannedCardioSeconds: items.reduce((t, i) => {
+      const result = targetOf(i);
+      return t + (result.ok ? (result.target.durationSeconds ?? 0) : 0);
+    }, 0),
+  });
 
-  const update = (key: number, patch: Partial<PlanExercise>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
+  const update = (key: number, patch: Partial<Item>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
   const move = (index: number, by: -1 | 1) =>
     setItems((list) => {
       const next = [...list];
@@ -73,9 +89,14 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (!name.trim() || items.length === 0 || !setsValid) return;
+    // Without the library, a cardio exercise cannot be told apart, and its target would be lost.
+    if (!name.trim() || items.length === 0 || !setsValid || !targetsValid || !catalog.data) return;
+    const exercises = items.map((i): PlanExercise => {
+      const result = targetOf(i);
+      return { exerciseId: i.exerciseId, plannedSets: isCardio(i) ? 1 : i.plannedSets, notes: i.notes, target: result.ok ? result.target : NO_TARGET };
+    });
     save.mutate(
-      { id: initial?.id ?? null, name: name.trim(), notes, exercises: items.map(toPlanExercise) },
+      { id: initial?.id ?? null, name: name.trim(), notes, exercises },
       {
         onSuccess: () => {
           toast.success('Plan saved.');
@@ -114,9 +135,7 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
             <h2 id="plan-exercises" className="text-[22px] font-bold [font-stretch:80%]">
               Exercises, in order
             </h2>
-            <p className="text-[14px] text-ink-2">
-              {plural(items.length, 'exercise')}, {plural(totalSets, 'set')}
-            </p>
+            <p className="text-[14px] text-ink-2">{contents}</p>
           </div>
 
           {items.length === 0 ? (
@@ -126,6 +145,7 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
               {items.map((item, index) => {
                 const exercise = byId.get(item.exerciseId);
                 const label = exercise?.name ?? 'Exercise';
+                const target = targetOf(item);
                 return (
                   <li key={item.key} className="flex flex-col gap-3 py-4">
                     <div className="flex items-start gap-3">
@@ -135,7 +155,9 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
                       <div className="min-w-0 flex-1">
                         <p className="text-[17px] font-semibold">{label}</p>
                         <p className="text-[14px] text-ink-2">
-                          {[exercise?.primaryMuscle, exercise?.equipment].filter(Boolean).join(', ')}
+                          {[exercise && exercise.kind !== 'strength' ? EXERCISE_KIND[exercise.kind].label : null, exercise?.primaryMuscle, exercise?.equipment]
+                            .filter(Boolean)
+                            .join(', ')}
                           {exercise && !exercise.isActive && (
                             <Badge tone="outline" className="ml-2">
                               Archived
@@ -155,27 +177,40 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
                         </IconButton>
                       </div>
                     </div>
-                    <div className="grid gap-3 pl-11 sm:grid-cols-[11rem_minmax(0,1fr)]">
-                      <div>
-                        <Stepper
-                          label="Sets"
-                          value={Number.isFinite(item.plannedSets) ? String(item.plannedSets) : ''}
-                          onChange={(v) => update(item.key, { plannedSets: v.trim() === '' ? Number.NaN : Number(v) })}
-                          step={1}
-                          min={1}
-                          decimals={false}
+                    {isCardio(item) ? (
+                      <div className="flex flex-col gap-3 pl-11">
+                        <CardioTargetInputs draft={item.draft} onChange={(patch) => update(item.key, { draft: { ...item.draft, ...patch } })} />
+                        {!target.ok && <p className="text-[14px] text-danger">{target.error}</p>}
+                        <TextField
+                          label="Note (optional)"
+                          value={item.notes ?? ''}
+                          maxLength={500}
+                          onChange={(e) => update(item.key, { notes: e.target.value || null })}
                         />
-                        {!(Number.isInteger(item.plannedSets) && item.plannedSets >= 1 && item.plannedSets <= 20) && (
-                          <p className="mt-1 text-[14px] text-danger">1 to 20 sets.</p>
-                        )}
                       </div>
-                      <TextField
-                        label="Note (optional)"
-                        value={item.notes ?? ''}
-                        maxLength={500}
-                        onChange={(e) => update(item.key, { notes: e.target.value || null })}
-                      />
-                    </div>
+                    ) : (
+                      <div className="grid gap-3 pl-11 sm:grid-cols-[11rem_minmax(0,1fr)]">
+                        <div>
+                          <Stepper
+                            label="Sets"
+                            value={Number.isFinite(item.plannedSets) ? String(item.plannedSets) : ''}
+                            onChange={(v) => update(item.key, { plannedSets: v.trim() === '' ? Number.NaN : Number(v) })}
+                            step={1}
+                            min={1}
+                            decimals={false}
+                          />
+                          {!(Number.isInteger(item.plannedSets) && item.plannedSets >= 1 && item.plannedSets <= 20) && (
+                            <p className="mt-1 text-[14px] text-danger">1 to 20 sets.</p>
+                          )}
+                        </div>
+                        <TextField
+                          label="Note (optional)"
+                          value={item.notes ?? ''}
+                          maxLength={500}
+                          onChange={(e) => update(item.key, { notes: e.target.value || null })}
+                        />
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -187,7 +222,7 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
         </section>
 
         <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex gap-2 border-t border-line bg-page/95 px-4 py-3 backdrop-blur sm:mx-0 sm:px-0 lg:bottom-0">
-          <Button variant="primary" size="lg" type="submit" loading={save.isPending} className="flex-1 sm:flex-none">
+          <Button variant="primary" size="lg" type="submit" loading={save.isPending} disabled={!catalog.data} className="flex-1 sm:flex-none">
             Save plan
           </Button>
           <Button size="lg" onClick={leave}>
@@ -201,10 +236,11 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
         onClose={() => setAdding(false)}
         existing={new Set(items.map((i) => i.exerciseId))}
         allowDuplicates={false}
+        askCardioTarget
         pending={false}
         confirmLabel="Add to plan"
-        onAdd={(exerciseId, plannedSets) => {
-          setItems((list) => [...list, { exerciseId, plannedSets, notes: null, key: nextKey }]);
+        onAdd={(exerciseId, plannedSets, target) => {
+          setItems((list) => [...list, { exerciseId, plannedSets, notes: null, target, key: nextKey, draft: toTargetDraft(target) }]);
           setNextKey((k) => k + 1);
           setAdding(false);
         }}

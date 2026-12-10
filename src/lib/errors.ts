@@ -30,7 +30,15 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['workout_sets_completed_complete', 'Enter the weight and reps (or the time) before marking the set done.'],
   ['workout_sets_duration_range', 'The time must be between 1 second and 24 hours.'],
   ['workout_sets_distance_range', 'Distance must be more than 0 and at most 1,000 km.'],
-  ['workout_sets_one_measure', 'A set records weight and reps, or a time and distance, not both.'],
+  ['workout_sets_one_measure', 'A set records weight and reps, or a time with distance, speed and incline, not both.'],
+  ['workout_sets_speed_range', 'Speed must be more than 0 and at most 100 km/h.'],
+  ['workout_sets_incline_range', 'Incline must be between 0 and 40 %.'],
+  ['workout_plan_exercises_target_duration_range', 'The planned time must be between 1 second and 24 hours.'],
+  ['workout_plan_exercises_target_speed_range', 'The planned speed must be more than 0 and at most 100 km/h.'],
+  ['workout_plan_exercises_target_incline_range', 'The planned incline must be between 0 and 40 %.'],
+  ['workout_exercises_target_duration_range', 'The planned time must be between 1 second and 24 hours.'],
+  ['workout_exercises_target_speed_range', 'The planned speed must be more than 0 and at most 100 km/h.'],
+  ['workout_exercises_target_incline_range', 'The planned incline must be between 0 and 40 %.'],
   ['workout_sets_weight_max', 'Weight must be 1,000 kg or less.'],
   ['workout_sets_weight_nonnegative', 'Weight can’t be negative.'],
   ['workout_sets_reps_max', 'Reps must be 1,000 or fewer.'],
@@ -65,6 +73,8 @@ const REWORDED: Readonly<Record<string, string>> = {
   // The database's text, with a straight apostrophe.
   "This exercise has been used in a workout, so its type can't change; create a new exercise instead":
     'This exercise is in past workouts, so its type can’t change. Create a new exercise instead.',
+  "This exercise is in a plan, so its type can't change; remove it from the plan first":
+    'This exercise is in a plan, so its type can’t change. Remove it from the plan first.',
 };
 
 const AUTH_MESSAGES: ReadonlyArray<readonly [RegExp, string]> = [

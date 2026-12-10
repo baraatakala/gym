@@ -120,6 +120,9 @@ export type Database = {
           position: number
           session_id: number
           status: string
+          target_duration_seconds: number | null
+          target_incline_percent: number | null
+          target_speed_kmh: number | null
         }
         ComputedFields: never
         Insert: {
@@ -131,6 +134,9 @@ export type Database = {
           position: number
           session_id: number
           status?: string
+          target_duration_seconds?: number | null
+          target_incline_percent?: number | null
+          target_speed_kmh?: number | null
         }
         Update: {
           created_at?: string
@@ -141,6 +147,9 @@ export type Database = {
           position?: number
           session_id?: number
           status?: string
+          target_duration_seconds?: number | null
+          target_incline_percent?: number | null
+          target_speed_kmh?: number | null
         }
         Relationships: [
           {
@@ -181,6 +190,9 @@ export type Database = {
           notes: string | null
           planned_sets: number
           position: number
+          target_duration_seconds: number | null
+          target_incline_percent: number | null
+          target_speed_kmh: number | null
           workout_plan_id: number
         }
         ComputedFields: never
@@ -191,6 +203,9 @@ export type Database = {
           notes?: string | null
           planned_sets?: number
           position: number
+          target_duration_seconds?: number | null
+          target_incline_percent?: number | null
+          target_speed_kmh?: number | null
           workout_plan_id: number
         }
         Update: {
@@ -200,6 +215,9 @@ export type Database = {
           notes?: string | null
           planned_sets?: number
           position?: number
+          target_duration_seconds?: number | null
+          target_incline_percent?: number | null
+          target_speed_kmh?: number | null
           workout_plan_id?: number
         }
         Relationships: [
@@ -325,10 +343,12 @@ export type Database = {
           distance_km: number | null
           duration_seconds: number | null
           id: number
+          incline_percent: number | null
           notes: string | null
           performed_at: string | null
           reps: number | null
           set_number: number
+          speed_kmh: number | null
           status: string
           weight_kg: number | null
           workout_exercise_id: number
@@ -339,10 +359,12 @@ export type Database = {
           distance_km?: number | null
           duration_seconds?: number | null
           id?: number
+          incline_percent?: number | null
           notes?: string | null
           performed_at?: string | null
           reps?: number | null
           set_number: number
+          speed_kmh?: number | null
           status?: string
           weight_kg?: number | null
           workout_exercise_id: number
@@ -352,10 +374,12 @@ export type Database = {
           distance_km?: number | null
           duration_seconds?: number | null
           id?: number
+          incline_percent?: number | null
           notes?: string | null
           performed_at?: string | null
           reps?: number | null
           set_number?: number
+          speed_kmh?: number | null
           status?: string
           weight_kg?: number | null
           workout_exercise_id?: number
@@ -420,6 +444,7 @@ export type Database = {
       }
       workout_plan_overview: {
         Row: {
+          cardio_count: number | null
           created_at: string | null
           exercise_count: number | null
           has_history: boolean | null
@@ -428,11 +453,13 @@ export type Database = {
           last_started_at: string | null
           name: string | null
           notes: string | null
+          planned_cardio_seconds: number | null
           planned_set_count: number | null
           session_count: number | null
         }
         ComputedFields: never
         Insert: {
+          cardio_count?: never
           created_at?: string | null
           exercise_count?: never
           has_history?: never
@@ -441,10 +468,12 @@ export type Database = {
           last_started_at?: never
           name?: string | null
           notes?: string | null
+          planned_cardio_seconds?: never
           planned_set_count?: never
           session_count?: never
         }
         Update: {
+          cardio_count?: never
           created_at?: string | null
           exercise_count?: never
           has_history?: never
@@ -453,6 +482,7 @@ export type Database = {
           last_started_at?: never
           name?: string | null
           notes?: string | null
+          planned_cardio_seconds?: never
           planned_set_count?: never
           session_count?: never
         }
@@ -509,6 +539,7 @@ export type Database = {
         Row: {
           distance_km: number | null
           duration_seconds: number | null
+          entered_speed_kmh: number | null
           equipment: string | null
           estimated_1rm_kg: number | null
           exercise_id: number | null
@@ -516,6 +547,7 @@ export type Database = {
           exercise_name: string | null
           exercise_position: number | null
           exercise_status: string | null
+          incline_percent: number | null
           is_bodyweight: boolean | null
           is_demo: boolean | null
           notes: string | null

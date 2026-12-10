@@ -65,7 +65,7 @@ export function RecordsTable({ records }: { records: ExerciseRecord[] }) {
     name,
     {
       key: 'longest',
-      header: 'Longest set',
+      header: 'Longest',
       numeric: true,
       sortValue: (r) => r.longest?.durationSeconds ?? null,
       cell: (r) => <RecordCell value={r.longest ? formatTimed(r.longest.durationSeconds, r.longest.distanceKm) : null} date={r.longest?.date} />,

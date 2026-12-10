@@ -194,8 +194,13 @@ function ExerciseDialog({ exercise, muscles, onClose }: { exercise: CatalogExerc
   const [isBodyweight, setIsBodyweight] = useState(exercise?.isBodyweight ?? false);
   const [kind, setKind] = useState<ExerciseKind>(exercise?.kind ?? 'strength');
   const [submitted, setSubmitted] = useState(false);
-  // Its sets in past workouts were recorded for this kind (the database refuses a change).
-  const kindLocked = (exercise?.historyCount ?? 0) > 0;
+  // Past workouts recorded it this way, or a plan sets it up this way: the database refuses a change (UI-26).
+  const kindLock =
+    (exercise?.historyCount ?? 0) > 0
+      ? 'It can’t change: past workouts recorded this exercise that way.'
+      : (exercise?.planCount ?? 0) > 0
+        ? 'It can’t change while the exercise is in a plan. Remove it from the plan first.'
+        : null;
   // Saved tidied (UI-23): show what will be saved when it differs from what was typed.
   const tidyName = tidyExerciseName(name);
   const tidyMuscle = canonicalMuscle(primaryMuscle);
@@ -240,10 +245,9 @@ function ExerciseDialog({ exercise, muscles, onClose }: { exercise: CatalogExerc
           error={submitted && !tidyName ? 'Give the exercise a name.' : null}
           hint={savedAs(name, tidyName)}
         />
-        {kindLocked ? (
+        {kindLock ? (
           <p className="text-[15px]">
-            <span className="font-semibold">Type: {EXERCISE_KIND[kind].label}.</span>{' '}
-            <span className="text-ink-2">It can’t change: past workouts recorded this exercise that way.</span>
+            <span className="font-semibold">Type: {EXERCISE_KIND[kind].label}.</span> <span className="text-ink-2">{kindLock}</span>
           </p>
         ) : (
           <div>

@@ -68,7 +68,10 @@ export function createState(now) {
     is_bodyweight: e.is_bodyweight,
     kind: e.kind,
   });
-  const noTime = { duration_seconds: null, distance_km: null };
+  const noTime = { duration_seconds: null, distance_km: null, speed_kmh: null, incline_percent: null };
+  // A plan sets cardio by time, speed and incline (UI-26); other exercises have no target.
+  const noTarget = { target_duration_seconds: null, target_speed_kmh: null, target_incline_percent: null };
+  const coolDown = { target_duration_seconds: 600, target_speed_kmh: 8, target_incline_percent: 1 };
   const plans = [
     {
       id: 1,
@@ -76,7 +79,10 @@ export function createState(now) {
       notes: 'Pull day. Slow lowering on every rep.',
       is_active: true,
       created_at: iso(now - 100 * DAY),
-      items: exercises.map((e, i) => ({ exercise_id: e.id, planned_sets: 3, notes: i === 0 ? 'Seat pad on 4' : null, position: i + 1 })),
+      items: [
+        ...exercises.map((e, i) => ({ exercise_id: e.id, planned_sets: 3, notes: i === 0 ? 'Seat pad on 4' : null, position: i + 1, ...noTarget })),
+        { exercise_id: run.id, planned_sets: 1, notes: null, position: exercises.length + 1, ...coolDown },
+      ],
     },
     {
       id: 2,
@@ -84,7 +90,7 @@ export function createState(now) {
       notes: null,
       is_active: true,
       created_at: iso(now - 20 * DAY),
-      items: [1, 5].map((id, i) => ({ exercise_id: id, planned_sets: 2, notes: null, position: i + 1 })),
+      items: [1, 5].map((id, i) => ({ exercise_id: id, planned_sets: 2, notes: null, position: i + 1, ...noTarget })),
     },
     {
       id: 3,
@@ -92,7 +98,7 @@ export function createState(now) {
       notes: null,
       is_active: false,
       created_at: iso(now - 200 * DAY),
-      items: [2].map((id, i) => ({ exercise_id: id, planned_sets: 4, notes: null, position: i + 1 })),
+      items: [2].map((id, i) => ({ exercise_id: id, planned_sets: 4, notes: null, position: i + 1, ...noTarget })),
     },
   ];
 
@@ -120,6 +126,7 @@ export function createState(now) {
         planned_sets: 3,
         status: 'pending',
         notes: null,
+        ...noTarget,
         exercise: exerciseRef(e),
         sets: [],
       };
@@ -178,10 +185,11 @@ export function createState(now) {
       planned_sets: sets.length,
       status: 'pending',
       notes: null,
+      ...noTarget,
       exercise: exerciseRef(e),
       sets,
     });
-    const timed = (n, seconds, km, atMs) => ({
+    const timed = (n, seconds, km, atMs, inclinePercent = null) => ({
       id: setId++,
       set_number: n,
       status: 'completed',
@@ -189,10 +197,12 @@ export function createState(now) {
       reps: null,
       duration_seconds: seconds,
       distance_km: km,
+      speed_kmh: null,
+      incline_percent: inclinePercent,
       performed_at: iso(atMs),
     });
     const endMs = startMs + (minutes + (w === 1 ? 5 : 1)) * MIN;
-    wex.push(item(run, 1, [timed(1, minutes * 60, r2(4 + (4 - w) * 0.25), startMs + minutes * MIN)]));
+    wex.push(item(run, 1, [timed(1, minutes * 60, r2(4 + (4 - w) * 0.25), startMs + minutes * MIN, 1)]));
     if (w === 1) wex.push(item(plank, 2, [timed(1, 75, null, endMs - 3 * MIN), timed(2, 60, null, endMs - MIN)]));
     sessions.push({
       id,
@@ -239,6 +249,7 @@ export function createState(now) {
       planned_sets: 3,
       status: 'pending',
       notes: null,
+      ...noTarget,
       exercise: exerciseRef(e),
       sets: [],
     };
@@ -260,7 +271,7 @@ export function createState(now) {
     });
     wex.push(we);
   });
-  // A cool-down run at the end of the open workout, not started yet.
+  // The plan's cool-down run at the end of the open workout, not started yet, with the plan's time, speed and incline.
   wex.push({
     id: weid++,
     session_id: activeId,
@@ -268,6 +279,7 @@ export function createState(now) {
     planned_sets: 1,
     status: 'pending',
     notes: null,
+    ...coolDown,
     exercise: exerciseRef(run),
     sets: [{ id: setId++, set_number: 1, status: 'planned', weight_kg: null, reps: null, ...noTime, performed_at: null }],
   });
@@ -288,7 +300,7 @@ export function createState(now) {
   weights.push({ id: wid, measured_at: iso(now - 5 * DAY), weight_kg: 90, notes: null, is_demo: true });
 
   const settings = { id: true, timezone: 'Asia/Dubai', time_format: '24h', max_session_minutes: 180, inactivity_timeout_minutes: 60, max_pause_minutes: 30 };
-  return { exercises: [...exercises, run, plank], plans, sessions, wex, weights, settings, activeId, setId: () => setId++ };
+  return { exercises: [...exercises, run, plank], plans, sessions, wex, weights, settings, activeId, setId: () => setId++, savedPlans: [] };
 }
 
 function exerciseStatus(sets) {
@@ -343,8 +355,13 @@ function views(state, now) {
         notes: null,
         volume_kg: vol,
         estimated_1rm_kg: e1,
+        // The speed entered, or else the distance divided by the time; only for a done set.
         speed_kmh:
-          x.status === 'completed' && x.duration_seconds > 0 && x.distance_km > 0 ? Math.round(((x.distance_km * 3600) / x.duration_seconds) * 10) / 10 : null,
+          x.status !== 'completed'
+            ? null
+            : (x.speed_kmh ?? (x.duration_seconds > 0 && x.distance_km > 0 ? Math.round(((x.distance_km * 3600) / x.duration_seconds) * 10) / 10 : null)),
+        incline_percent: x.incline_percent,
+        entered_speed_kmh: x.speed_kmh,
         is_demo: s.is_demo,
       });
     }
@@ -403,6 +420,7 @@ function views(state, now) {
   const real = overview.filter((o) => !o.is_demo);
   const planOverview = state.plans.map((p) => {
     const ss = real.filter((o) => o.workout_plan_id === p.id);
+    const cardio = p.items.filter((i) => byId.get(i.exercise_id)?.kind === 'cardio');
     return {
       id: p.id,
       name: p.name,
@@ -410,7 +428,10 @@ function views(state, now) {
       is_active: p.is_active,
       created_at: p.created_at,
       exercise_count: p.items.length,
-      planned_set_count: p.items.reduce((t, i) => t + i.planned_sets, 0),
+      // Cardio is counted by its time, not as sets.
+      planned_set_count: p.items.filter((i) => !cardio.includes(i)).reduce((t, i) => t + i.planned_sets, 0),
+      cardio_count: cardio.length,
+      planned_cardio_seconds: cardio.reduce((t, i) => t + (i.target_duration_seconds ?? 0), 0),
       session_count: ss.length,
       last_started_at:
         ss
@@ -569,6 +590,14 @@ export async function installMock(context, { project, now = Date.now(), state = 
         for (const we of state.wex.filter((w) => w.session_id === s.id)) for (const x of we.sets) if (x.status === 'planned') x.status = 'skipped';
         Object.assign(s, { status: 'completed', ended_at: new Date(t).toISOString() });
       }
+      if (fn === 'save_workout_plan') {
+        // Kept as sent, for checks to read; the plan list then shows the saved plan.
+        state.savedPlans.push(body);
+        const plan = state.plans.find((p) => p.id === body.p_plan_id);
+        const items = body.p_exercises.map((e, i) => ({ ...e, notes: e.notes || null, position: i + 1 }));
+        if (plan) Object.assign(plan, { name: body.p_name, notes: body.p_notes || null, items });
+        return json(plan?.id ?? null);
+      }
       return json(null);
     }
     const table = path.replace('/rest/v1/', '');
@@ -582,7 +611,15 @@ export async function installMock(context, { project, now = Date.now(), state = 
         Object.assign(x, patch);
         if (patch.status === 'completed') x.performed_at = new Date(t).toISOString();
         if (patch.status === 'planned' || patch.status === 'skipped')
-          Object.assign(x, { weight_kg: null, reps: null, duration_seconds: null, distance_km: null, performed_at: null });
+          Object.assign(x, {
+            weight_kg: null,
+            reps: null,
+            duration_seconds: null,
+            distance_km: null,
+            speed_kmh: null,
+            incline_percent: null,
+            performed_at: null,
+          });
         const s = state.sessions.find((y) => y.id === we.session_id);
         s.last_activity_at = new Date(t).toISOString();
       }

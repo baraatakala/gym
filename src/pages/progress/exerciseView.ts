@@ -95,6 +95,12 @@ const longestColumn: ExerciseView['columns'][number] = {
   sortValue: (h) => h.longestSeconds,
   text: (h) => orNull(h.longestSeconds, formatClock),
 };
+const timeColumn: ExerciseView['columns'][number] = {
+  key: 'total',
+  header: 'Time',
+  sortValue: (h) => h.totalSeconds,
+  text: (h) => orNull(h.totalSeconds, formatClock),
+};
 const totalColumn: ExerciseView['columns'][number] = {
   key: 'total',
   header: 'Total time',
@@ -113,43 +119,46 @@ function timedView(r: ExerciseRecord): ExerciseView {
   };
 }
 
+/** Cardio is time, not sets (UI-26): its columns and records name no sets. */
 function cardioView(r: ExerciseRecord): ExerciseView {
-  const longest = { label: 'Longest set', value: orNull(r.longest, (s) => formatTimed(s.durationSeconds, s.distanceKm)), date: r.longest?.date };
-  // Without a distance in any set, there is only time to show.
+  const longest = { label: 'Longest', value: orNull(r.longest, (s) => formatTimed(s.durationSeconds, s.distanceKm)), date: r.longest?.date };
+  const speed: ExerciseView['columns'][number] = {
+    key: 'speed',
+    header: 'Best speed',
+    sortValue: (h) => h.bestSpeedKmh,
+    text: (h) => orNull(h.bestSpeedKmh, formatSpeed),
+  };
+  const fastest = r.fastest && {
+    label: 'Fastest',
+    value: formatSpeed(r.fastest.speedKmh),
+    date: r.fastest.date,
+    note: formatTimed(r.fastest.durationSeconds, r.fastest.distanceKm),
+  };
+  // Without a distance, the chart shows time; a speed set on the machine still counts.
   if (r.farthest === null) {
     return {
-      description: 'Time per workout, in minutes. Add the distance to a set to see distance and speed too.',
+      description: 'Time per workout, in minutes. Add the distance to see the distance too.',
       series: [{ key: 'time', name: 'Time', value: (h) => (h.totalSeconds !== null ? Math.round((h.totalSeconds / 60) * 10) / 10 : null) }],
       formatValue: (v) => formatClock(v * 60),
       zeroBased: true,
-      columns: [sets, totalColumn],
-      records: [longest],
+      columns: fastest ? [timeColumn, speed] : [timeColumn],
+      records: fastest ? [longest, fastest] : [longest],
     };
   }
   return {
-    description: 'Distance per workout, in km. Speed is the distance divided by the time.',
+    description: 'Distance per workout, in km. Speed is the speed entered, or else the distance divided by the time.',
     series: [{ key: 'distance', name: 'Distance', value: (h) => h.distanceKm }],
     formatValue: formatDistance,
     zeroBased: true,
-    columns: [
-      sets,
-      totalColumn,
-      { key: 'distance', header: 'Distance', sortValue: (h) => h.distanceKm, text: (h) => orNull(h.distanceKm, formatDistance) },
-      { key: 'speed', header: 'Best speed', sortValue: (h) => h.bestSpeedKmh, text: (h) => orNull(h.bestSpeedKmh, formatSpeed) },
-    ],
+    columns: [timeColumn, { key: 'distance', header: 'Distance', sortValue: (h) => h.distanceKm, text: (h) => orNull(h.distanceKm, formatDistance) }, speed],
     records: [
       {
         label: 'Farthest',
-        value: orNull(r.farthest, (s) => formatDistance(s.distanceKm ?? 0)),
+        value: formatDistance(r.farthest.distanceKm ?? 0),
         date: r.farthest.date,
         note: `in ${formatClock(r.farthest.durationSeconds)}`,
       },
-      {
-        label: 'Fastest',
-        value: orNull(r.fastest, (s) => formatSpeed(s.speedKmh)),
-        date: r.fastest?.date,
-        note: orNull(r.fastest, (s) => formatTimed(s.durationSeconds, s.distanceKm)) ?? undefined,
-      },
+      ...(fastest ? [fastest] : []),
       longest,
     ],
   };

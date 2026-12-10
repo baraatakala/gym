@@ -22,8 +22,17 @@ export const asExerciseKind = (value: string | null | undefined): ExerciseKind =
 export const EXERCISE_KIND: Record<ExerciseKind, { label: string; hint: string }> = {
   strength: { label: 'Strength', hint: 'Weight and reps, or reps alone for a bodyweight exercise.' },
   timed: { label: 'Timed', hint: 'A hold for time, such as a plank or a wall sit.' },
-  cardio: { label: 'Cardio', hint: 'Time, plus the distance if the machine shows one.' },
+  cardio: { label: 'Cardio', hint: 'Time, speed and incline, plus the distance if the machine shows one.' },
 };
+
+/**
+ * What one set is called on screen. Cardio is usually one block of time, which needs no name;
+ * when it is split into several, each part is an interval.
+ */
+export function setName(kind: ExerciseKind, setNumber: number, setCount: number): string | null {
+  if (kind !== 'cardio') return `Set ${setNumber}`;
+  return setCount > 1 ? `Interval ${setNumber}` : null;
+}
 
 /** Why a workout ends (or ended) on its own, in plain words. */
 export function expiryReasonText(reason: ExpiryReason, limits: { inactivityMinutes: number; maxPauseMinutes: number; maxSessionMinutes: number }) {

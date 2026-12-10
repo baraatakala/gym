@@ -205,7 +205,7 @@ export interface ExerciseSession {
   /** Timed and cardio: the longest set and the total time, in seconds; null for strength. */
   longestSeconds: number | null;
   totalSeconds: number | null;
-  /** Cardio: total distance and best speed; null when no set has a distance. */
+  /** Cardio: total distance (null when no set has one) and best speed, entered or else derived (null when none). */
   distanceKm: number | null;
   bestSpeedKmh: number | null;
 }

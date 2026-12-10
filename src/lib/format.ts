@@ -1,4 +1,4 @@
-import type { ExerciseKind, SetValues } from '@/data/types';
+import type { CardioTarget, ExerciseKind, PlanSummary, SetValues } from '@/data/types';
 import { addDays, dateInZone, type ISODate } from './dates';
 
 export interface TimePrefs {
@@ -115,8 +115,37 @@ export const formatSpeed = (kmh: number) => `${formatNumber(kmh, 1)} km/h`;
 export const formatTimed = (durationSeconds: number, distanceKm: number | null) =>
   distanceKm !== null ? `${formatDistance(distanceKm)} in ${formatClock(durationSeconds)}` : formatClock(durationSeconds);
 
-/** Any set, by its exercise's kind: "40 kg × 10", "12 reps", "1:30", "5 km in 30:00". */
+/** "2.5% incline" */
+export const formatIncline = (percent: number) => `${formatNumber(percent, 1)}% incline`;
+
+/** A cardio set: "30:00", "5 km in 30:00", "30:00 at 10 km/h, 2% incline". */
+export function formatCardio({ durationSeconds, distanceKm, speedKmh, inclinePercent }: SetValues): string {
+  let text = formatTimed(durationSeconds ?? 0, distanceKm);
+  if (speedKmh !== null) text += ` at ${formatSpeed(speedKmh)}`;
+  if (inclinePercent !== null) text += `, ${formatIncline(inclinePercent)}`;
+  return text;
+}
+
+/** Any set, by its exercise's kind: "40 kg × 10", "12 reps", "1:30", "5 km in 30:00 at 10 km/h". */
 export function formatSetValues(values: SetValues, kind: ExerciseKind, isBodyweight: boolean): string {
   if (kind === 'strength') return formatSet(values.weightKg ?? 0, values.reps ?? 0, isBodyweight);
-  return formatTimed(values.durationSeconds ?? 0, values.distanceKm);
+  if (kind === 'cardio') return formatCardio(values);
+  return formatTimed(values.durationSeconds ?? 0, null);
+}
+
+/** A plan's cardio target: "30 min at 10 km/h, 2% incline", "10 km/h", or '' when nothing is planned. */
+export function formatCardioTarget({ durationSeconds, speedKmh, inclinePercent }: CardioTarget): string {
+  const time = durationSeconds !== null ? formatDuration(durationSeconds) : '';
+  const speed = speedKmh !== null ? formatSpeed(speedKmh) : '';
+  const pace = time && speed ? `${time} at ${speed}` : time || speed;
+  if (inclinePercent === null) return pace;
+  return pace ? `${pace}, ${formatIncline(inclinePercent)}` : formatIncline(inclinePercent);
+}
+
+/** What a plan holds: "6 exercises, 18 sets", "7 exercises, 18 sets and 30 min of cardio", "1 exercise, cardio". */
+export function planContents(plan: Pick<PlanSummary, 'exerciseCount' | 'plannedSetCount' | 'cardioCount' | 'plannedCardioSeconds'>): string {
+  const parts: string[] = [];
+  if (plan.plannedSetCount > 0 || plan.cardioCount === 0) parts.push(plural(plan.plannedSetCount, 'set'));
+  if (plan.cardioCount > 0) parts.push(plan.plannedCardioSeconds > 0 ? `${formatDuration(plan.plannedCardioSeconds)} of cardio` : 'cardio');
+  return `${plural(plan.exerciseCount, 'exercise')}, ${parts.join(' and ')}`;
 }

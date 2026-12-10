@@ -37,15 +37,22 @@ Pure functions are tested directly; components only where behaviour matters:
 - `lib/dates.test.ts`: Asia/Dubai calendar dates around midnight, week and month starts, local date-time
   conversion.
 - `lib/setInput.test.ts`, `lib/small.test.ts`: weight and reps parsing, minutes, seconds and distance for timed
-  and cardio sets, suggestions by kind, body-weight validation (range, two decimals, not in the future), the
-  environment check that refuses secret keys, the workout clock, chart scales, date ranges.
+  and cardio sets, a cardio set's speed and incline and a plan's cardio target (time, speed, incline: UI-26),
+  suggestions by kind (the set just done, then the plan's target, then last time), body-weight validation (range,
+  two decimals, not in the future), the environment check that refuses secret keys, the workout clock, chart
+  scales, date ranges, what a set is called (no name for one block of cardio, "Interval 2" for several).
 - `lib/exerciseText.test.ts`: exercise names saved in title case and muscles as one standard group (UI-23).
-- `lib/format.test.ts`: numbers, times, sets of every kind ("80 kg × 5", "1:30", "5 km in 30:00").
+- `lib/format.test.ts`: numbers, times, sets of every kind ("80 kg × 5", "1:30", "5 km in 30:00 at 10 km/h, 2%
+  incline"), a cardio target ("30 min at 10 km/h, 2% incline") and a plan's contents ("7 exercises, 18 sets and
+  30 min of cardio").
 - `lib/errors.test.ts`: database errors become the right sentence.
 - `lib/toast.test.ts`: a repeated message shows once, at most three at a time, errors stay longer.
 - `pages/workout/ExerciseBlock.test.tsx`: done, skipped, current and to-do sets are told apart by text; Done
   records the pre-filled values with one tap; invalid input is refused with a message; skip and undo; everything is
-  locked while paused; a cardio set asks for minutes, seconds and distance, a timed set for its time only.
+  locked while paused; a cardio set asks for minutes, seconds, speed, incline and distance, a timed set for its
+  time only; one block of cardio is filled in from the plan and is not called a set (UI-26).
+- `pages/workout/AddExerciseDialog.test.tsx`: a plan asks cardio for its time, speed and incline instead of sets
+  (UI-26), strength for its sets; a workout adds cardio as one block; each opening starts afresh (UI-27).
 - `components/DataTable.test.tsx`: sorting by column, `aria-sort`, empty values last.
 
 ## Database tests
@@ -63,6 +70,7 @@ with a chosen user id) exactly as PostgREST would, and to `supabase_auth_admin` 
 | `rollback.test.ts` | Each down script restores the previous fingerprint; the full chain returns to the baseline with data in place and re-applies; the baseline rollback refuses to run on data. |
 | `fingerprint.test.ts` | The migrations rebuild production's schema exactly, before and after the changes. See [MIGRATIONS.md](MIGRATIONS.md#drift-check). |
 | `timed-cardio.test.ts` | Exercise kinds; a kind is fixed once used; each kind records only its own measure, in range; a completed set needs its measure (strength exactly as strict as before); finishing skips the rest; the views' time, distance and speed; the down script refuses while timed or cardio data exists. |
+| `cardio-targets.test.ts` | UI-26: a cardio set's speed and incline (cardio only, in range, never with weight or reps); a plan's cardio is one set with an optional time, speed and incline, and only cardio has them; starting the plan copies them; an exercise in a plan keeps its kind; the views' entered or derived speed and the plan overview's counts; the down script refuses while any of it exists. |
 | `exercise-tidy.test.ts` | The UI-23 clean-up renames only rows still as they were, and its down script restores only rows it left untouched; the seed uses the standard muscle groups. |
 
 ## Browser check
@@ -89,7 +97,8 @@ Checks, each in a fresh browser context:
 | `second-workout` | Every Start button is disabled while a workout runs. |
 | `history` | Demo workouts are hidden; the totals equal the completed and timed-out workouts, add the runs' time and distance, and mention the cancelled one as not counted. |
 | `workout-detail` | A strength workout, and a run: time and distance instead of reps and volume, each run as "4.75 km in 27:00". |
-| `timed-and-cardio` | A cardio set takes minutes, seconds and distance and reads back as "4.2 km in 25:30"; a new exercise shows its tidied name and muscle, and a timed one offers no Bodyweight; Progress says "No trend yet" for an exercise done once, and shows a run's distance chart and records. |
+| `timed-and-cardio` | The open workout's run is filled in from its plan (time, speed, incline), is not called a set, and reads back as "4.2 km in 25:30 at 10 km/h, 1.5% incline", saved with all five values; a new exercise shows its tidied name and muscle, and a timed one offers no Bodyweight; Progress says "No trend yet" for an exercise done once, and shows a run's distance chart and records. |
+| `plan-cardio` | UI-26: adding a run to a plan asks for its time, speed and incline, not sets, and refuses an incline over 40 %; the plan counts it by time ("3 exercises, 4 sets and 30 min of cardio") and saves it as one set with its targets. |
 | `progress` | The Workouts total matches the same count (demo, cancelled and open workouts excluded). Every option of a segmented control is at least 44 px tall (UI-25). |
 | `body-weight` | The demo reading is not among real readings; long lists are cut to the newest 20. |
 | `desktop`, `dark` | Desktop layouts, chart readouts on hover, table view and sorting, dark mode. |
@@ -112,6 +121,7 @@ Where each required check is covered. "Pending" items need the owner account in 
 | | Start a plan: right exercises and set counts | DB "start_workout_from_plan copies the plan in order" |
 | Workout | Weight and reps, complete, skip a set, skip an exercise | DB "recording sets"; `ExerciseBlock.test.tsx`; browser `workout` |
 | | Timed and cardio sets: time and distance | DB `timed-cardio.test.ts`; `ExerciseBlock.test.tsx`; browser `timed-and-cardio` |
+| | Cardio in a plan: time, speed and incline, not sets | DB `cardio-targets.test.ts`; `AddExerciseDialog.test.tsx`; browser `plan-cardio`, `timed-and-cardio` |
 | | Pause and resume | DB pause test; browser `workout` |
 | | Cancel; complete | DB "finishing a workout" |
 | | Discard a workout started by mistake | DB "UI-18: a workout with no set done can be discarded…"; a stranger cannot delete one (`security.test.ts`) |

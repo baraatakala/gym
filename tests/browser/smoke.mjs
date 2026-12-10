@@ -205,7 +205,16 @@ await check('workout', async (page, state) => {
 function undoAllSets(state, sessionId) {
   for (const we of state.wex.filter((x) => x.session_id === sessionId)) {
     for (const s of we.sets)
-      Object.assign(s, { status: 'planned', weight_kg: null, reps: null, duration_seconds: null, distance_km: null, performed_at: null });
+      Object.assign(s, {
+        status: 'planned',
+        weight_kg: null,
+        reps: null,
+        duration_seconds: null,
+        distance_km: null,
+        speed_kmh: null,
+        incline_percent: null,
+        performed_at: null,
+      });
   }
 }
 
@@ -330,22 +339,37 @@ await check('progress', async (page, state) => {
 });
 
 await check('timed-and-cardio', async (page, state) => {
-  // A cardio set asks for a time and an optional distance, not weight and reps, and reads back as "4.2 km in 25:30".
+  // UI-26: cardio is one block of time, not sets. It comes filled in from the plan (time, speed, incline), asks for no
+  // weight or reps, and reads back as "4.2 km in 25:30 at 10 km/h, 1.5% incline".
   await go(page, `/workout/${state.activeId}`);
   const run = page.getByRole('region', { name: 'Treadmill Run' });
+  await run.getByText('Plan: 10 min at 8 km/h, 1% incline').waitFor();
   await run.getByRole('button', { name: /Treadmill Run/ }).click();
-  const current = run.getByRole('listitem', { name: /current/ });
-  await current.getByText('Filled from last time').waitFor();
+  const current = run.getByRole('listitem', { name: 'Treadmill Run, current' });
+  await current.getByText('Filled from your plan').waitFor();
   assert((await current.getByLabel('Reps').count()) === 0, 'a cardio set asks for reps');
-  await current.getByLabel('Minutes', { exact: true }).fill('25');
-  await current.getByLabel('Seconds', { exact: true }).fill('30');
-  await current.getByLabel('Distance, km (optional) in kilometres', { exact: true }).fill('4.2');
+  assert((await run.getByText(/^Set \d/).count()) === 0, 'one block of cardio is called a set');
+  const field = (label) => current.getByLabel(label, { exact: true });
+  const speed = 'Speed, km/h (optional) in kilometres per hour';
+  const incline = 'Incline, % (optional) in percent';
+  const filled = [await field('Minutes').inputValue(), await field(speed).inputValue(), await field(incline).inputValue()];
+  assert(filled.join() === '10,8,1', `the plan's time, speed and incline are not filled in: ${filled.join(', ')}`);
+  await field('Minutes').fill('25');
+  await field('Seconds').fill('30');
+  await field(speed).fill('10');
+  await field(incline).fill('1.5');
+  await field('Distance, km (optional) in kilometres').fill('4.2');
   await snap(page, 'm-workout-cardio');
   await current.getByRole('button', { name: 'Done', exact: true }).click();
-  // Its only set is done, so the page moves on to the next exercise with sets left; open the run again to read it.
-  await run.getByLabel('1 of 1 sets done').waitFor();
+  // Done, so the page moves on to the next exercise with sets left; open the run again to read it.
+  await run.getByLabel('1 of 1 done').waitFor();
   await run.getByRole('button', { name: /Treadmill Run/, expanded: false }).click();
-  await run.getByText('4.2 km in 25:30').waitFor();
+  await run.getByText('4.2 km in 25:30 at 10 km/h, 1.5% incline').waitFor();
+  const saved = state.wex.find((w) => w.session_id === state.activeId && w.exercise.name === 'Treadmill Run').sets[0];
+  assert(
+    saved.duration_seconds === 1530 && saved.distance_km === 4.2 && saved.speed_kmh === 10 && saved.incline_percent === 1.5,
+    `the run was saved as ${JSON.stringify(saved)}`,
+  );
 
   // A new exercise is saved tidied, and only strength exercises can be bodyweight (UI-23).
   await go(page, '/exercises');
@@ -376,6 +400,43 @@ await check('timed-and-cardio', async (page, state) => {
   await snap(page, 'm-progress-cardio', true);
 });
 
+await check('plan-cardio', async (page, state) => {
+  // UI-26: adding cardio to a plan asks for its time, speed and incline, not for sets, and the plan saves them.
+  await go(page, '/plans/2');
+  await page.getByRole('button', { name: 'Add exercise' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio', { name: /^Seated Cable Row/ }).check();
+  await dialog.getByLabel('Sets', { exact: true }).waitFor();
+  await dialog.getByRole('radio', { name: /^Treadmill Run/ }).check();
+  await dialog.getByText('Plan the cardio').waitFor();
+  assert((await dialog.getByLabel('Sets', { exact: true }).count()) === 0, 'cardio is planned in sets');
+  await dialog.getByLabel('Time, min in minutes', { exact: true }).fill('30');
+  await dialog.getByLabel('Speed, km/h in kilometres per hour', { exact: true }).fill('10');
+  await dialog.getByLabel('Incline, % in percent', { exact: true }).fill('60');
+  await dialog.getByText('Incline must be 40 % or less.').waitFor();
+  assert(await dialog.getByRole('button', { name: 'Add to plan' }).isDisabled(), 'a plan takes an incline over 40 %');
+  await dialog.getByLabel('Incline, % in percent', { exact: true }).fill('2');
+  await snap(page, 'm-plan-add-cardio');
+  await dialog.getByRole('button', { name: 'Add to plan' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+
+  // In the plan: the run keeps its time, speed and incline, and the plan counts it by time.
+  const item = page.getByRole('listitem').filter({ hasText: 'Treadmill Run' });
+  assert((await item.getByLabel('Time, min in minutes', { exact: true }).inputValue()) === '30', 'the time did not reach the plan');
+  assert((await item.getByLabel('Sets', { exact: true }).count()) === 0, 'the plan asks the run for sets');
+  await page.getByText('3 exercises, 4 sets and 30 min of cardio').waitFor();
+  await settle(page);
+  await snap(page, 'm-plan-cardio', true);
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await page.getByText('Plan saved.').waitFor();
+  const sent = state.savedPlans.at(-1)?.p_exercises.find((e) => e.exercise_id === 8);
+  assert(
+    sent?.planned_sets === 1 && sent.target_duration_seconds === 1800 && sent.target_speed_kmh === 10 && sent.target_incline_percent === 2,
+    `the plan saved the run as ${JSON.stringify(sent)}`,
+  );
+  await page.getByText('3 exercises, 4 sets and 30 min of cardio.').waitFor();
+});
+
 await check('body-weight', async (page, state) => {
   await go(page, '/body-weight');
   const demoKg = state.weights.find((w) => w.is_demo).weight_kg;
@@ -394,6 +455,10 @@ await check(
   async (page) => {
     await go(page, '/');
     await snap(page, 'd-today');
+    // A plan with cardio: its time, speed and incline sit where other exercises have sets (UI-26).
+    await go(page, '/plans/1');
+    await page.getByText('7 exercises, 18 sets and 10 min of cardio').waitFor();
+    await snap(page, 'd-plan-editor', true);
     await go(page, '/progress');
     await snap(page, 'd-progress', true);
     const charts = page.locator('svg[role="img"]');
@@ -425,6 +490,13 @@ await check(
   async (page, state) => {
     await go(page, `/workout/${state.activeId}`);
     await snap(page, 'm-workout-dark');
+    const run = page.getByRole('region', { name: 'Treadmill Run' });
+    await run.getByRole('button', { name: /Treadmill Run/ }).click();
+    await run.getByText('Filled from your plan').scrollIntoViewIfNeeded();
+    await settle(page);
+    await snap(page, 'm-workout-cardio-dark');
+    await go(page, '/plans/1');
+    await snap(page, 'm-plan-editor-dark', true);
     await go(page, '/progress');
     await snap(page, 'm-progress-dark');
   },

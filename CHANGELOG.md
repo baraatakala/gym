@@ -5,6 +5,31 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-11
+
+Cardio is planned and recorded by time, speed and incline, not sets (UI-26 in
+[docs/AUDIT_LEDGER.md](docs/AUDIT_LEDGER.md#interface-review-2026-12-08)).
+
+### Added
+
+- A plan asks a cardio exercise for its time, speed and incline instead of a number of sets. The workout fills
+  them in for you to confirm or change, and shows the plan under the exercise ("Plan: 30 min at 10 km/h, 2%
+  incline"). Plans and Today count cardio by its time ("7 exercises, 18 sets and 30 min of cardio").
+- A cardio set records the speed and incline set on the machine, as well as its time and optional distance. The
+  workout page, the workout's page and its PDF show them; Progress counts an entered speed as the run's speed.
+  Migration `20261210220337_cardio_time_speed_and_incline`, applied to production on 2026-12-11 with the owner's
+  approval.
+
+### Changed
+
+- One block of cardio is no longer called a set: it has no "Set 1" label, and splitting it gives "Interval 1",
+  "Interval 2". Progress names no sets for cardio ("Longest" instead of "Longest set").
+- An exercise in a plan keeps its type; remove it from the plan first. The exercise form says so.
+
+### Fixed
+
+- The add-exercise dialog kept the exercise just added chosen when it opened again (UI-27).
+
 ## [1.2.0] - 2026-12-11
 
 Timed and cardio exercises, and the answers to an outside review of the owner's data (UI-21 to UI-23 in

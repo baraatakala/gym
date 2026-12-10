@@ -1,10 +1,11 @@
-/** Tests for the small helpers: environment checks, live workout clock, weight input, axis scales, date ranges. */
+/** Tests for the small helpers: environment checks, live workout clock, weight input, axis scales, date ranges, set names. */
 import { describe, expect, it } from 'vitest';
 import { isSecretKey, readEnv } from './env';
 import { liveActiveSeconds, livePauseSeconds, secondsUntilExpiry, serverOffsetMs } from './workoutClock';
 import { validateWeight } from './weightInput';
 import { axisFormatter, niceCeiling, niceTicks } from './scale';
 import { describeRange, resolveRange } from './range';
+import { setName } from './labels';
 
 const base64url = (value: object) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const jwt = (payload: object) => `${base64url({ alg: 'HS256', typ: 'JWT' })}.${base64url(payload)}.signature`;
@@ -126,5 +127,14 @@ describe('date range control', () => {
     expect(describeRange({ choice: 'custom', customFrom: '2026-11-01', customTo: today }, { from: '2026-11-01', to: today }, format, label)).toBe(
       '2026-11-01 to 2026-12-08',
     );
+  });
+});
+
+describe('setName', () => {
+  it('UI-26: names strength and timed sets, but not a single block of cardio; several are intervals', () => {
+    expect(setName('strength', 2, 3)).toBe('Set 2');
+    expect(setName('timed', 1, 1)).toBe('Set 1');
+    expect(setName('cardio', 1, 1)).toBeNull();
+    expect(setName('cardio', 2, 3)).toBe('Interval 2');
   });
 });

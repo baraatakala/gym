@@ -94,9 +94,13 @@ notice (expired or cancelled), or a redirect to the history detail (completed).
 - **Expiry.** `ExpiryWatcher` refetches the workout when its deadline passes, so the page switches to the ended state
   without a reload.
 - **Sets.** `ExerciseBlock` shows done, skipped, current and to-do sets, each in its own style and with text, not
-  colour alone. The current set is pre-filled from the previous set or the last workout (`lib/setInput.ts` parses and
-  validates). `SetInputs` asks for what the exercise's kind records: weight and reps, a time, or a time and a
-  distance. Nothing is saved until Done is tapped.
+  colour alone. The current set is pre-filled from the previous set, a cardio exercise's plan target, or the last
+  workout (`lib/setInput.ts` parses and validates). `SetInputs` asks for what the exercise's kind records: weight
+  and reps, a time, or for cardio a time, speed, incline and distance. One block of cardio has no set label;
+  several are intervals (`setName` in `lib/labels.ts`). Nothing is saved until Done is tapped.
+- **Plans.** The plan editor and `AddExerciseDialog` ask strength and timed exercises for a number of sets, and
+  cardio for its time, speed and incline (`CardioTargetInputs`); a plan's cardio is saved as one set with those
+  targets (UI-26).
 - **Locking.** While paused, every input and action in the blocks is disabled; the database would refuse the write
   anyway.
 
@@ -129,14 +133,15 @@ reload when a deployment replaced the chunk the browser asked for (the browser c
   week starts.
 - `lib/format.ts`: `createFormatters({ timeZone, hour12 })` returns date and time formatters for the chosen clock;
   numbers and kilograms use `en-US` grouping (`1,234.5`). `formatSetValues` writes a set of any kind ("80 kg × 5",
-  "1:30", "5 km in 30:00").
+  "1:30", "5 km in 30:00 at 10 km/h, 2% incline"); `formatCardioTarget` and `planContents` write a plan's cardio
+  and contents.
 - `lib/exerciseText.ts`: exercise names and muscle groups as they are saved (UI-23).
-- `lib/labels.ts`: words for statuses and exercise kinds, and the list of kinds.
+- `lib/labels.ts`: words for statuses and exercise kinds, the list of kinds, and what a set is called.
 
 ## Testing hooks
 
 Pure modules have unit tests next to them (`*.test.ts`). Components are tested with Testing Library where behaviour
-matters (`ExerciseBlock`, `DataTable`). Database behaviour is tested in `tests/db` against PGlite. See
+matters (`ExerciseBlock`, `AddExerciseDialog`, `DataTable`). Database behaviour is tested in `tests/db` against PGlite. See
 [TESTING.md](TESTING.md).
 
 ## Adding a screen

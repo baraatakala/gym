@@ -3,9 +3,9 @@ import { Ban, Check, ChevronDown, Ellipsis, Pencil, Plus, Undo2 } from 'lucide-r
 import type { PreviousPerformance, SetStatus, SetValues, WorkoutExercise, WorkoutSet } from '@/data/types';
 import { useFormatters } from '@/data/settings';
 import { cx } from '@/lib/cx';
-import { formatSetValues } from '@/lib/format';
-import { EXERCISE_KIND } from '@/lib/labels';
-import { suggestSet, toDraft, validateSetDraft, type SetDraft } from '@/lib/setInput';
+import { formatCardioTarget, formatSetValues } from '@/lib/format';
+import { EXERCISE_KIND, setName } from '@/lib/labels';
+import { hasTarget, suggestSet, toDraft, validateSetDraft, type SetDraft, type SuggestionSource } from '@/lib/setInput';
 import { Button, IconButton } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { SetInputs } from './SetEditor';
@@ -62,8 +62,11 @@ export function ExerciseBlock({ exercise, number, expanded, onExpand, last, lock
                 .filter(Boolean)
                 .join(', ')}
             </span>
+            {kind === 'cardio' && hasTarget(exercise.target) && (
+              <span className="block text-[14px] text-ink-2">Plan: {formatCardioTarget(exercise.target)}</span>
+            )}
           </span>
-          <span className="num shrink-0 text-[22px]" aria-label={`${done} of ${sets.length} sets done`}>
+          <span className="num shrink-0 text-[22px]" aria-label={`${done} of ${sets.length} ${kind === 'cardio' ? 'done' : 'sets done'}`}>
             {done}
             <span className="text-ink-3">/{sets.length}</span>
           </span>
@@ -84,17 +87,17 @@ export function ExerciseBlock({ exercise, number, expanded, onExpand, last, lock
                 set.status === 'completed' ? (
                   <DoneSetRow key={set.id} set={set} exercise={exercise} locked={locked} actions={actions} />
                 ) : set.status === 'skipped' ? (
-                  <SkippedSetRow key={set.id} set={set} locked={locked} actions={actions} />
+                  <SkippedSetRow key={set.id} set={set} name={setName(kind, set.setNumber, sets.length)} locked={locked} actions={actions} />
                 ) : set.id === current?.id ? (
                   <CurrentSet key={set.id} exercise={exercise} set={set} last={last} locked={locked} actions={actions} />
                 ) : (
-                  <PlannedSetRow key={set.id} set={set} />
+                  <PlannedSetRow key={set.id} set={set} name={setName(kind, set.setNumber, sets.length)} />
                 ),
               )}
             </ol>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button icon={<Plus className="size-5" aria-hidden />} disabled={locked || actions.busy} onClick={() => actions.addSet(exercise)}>
-                Add set
+                {kind === 'cardio' ? 'Add interval' : 'Add set'}
               </Button>
               <Button icon={<Ellipsis className="size-5" aria-hidden />} disabled={locked || actions.busy} onClick={() => setMenuOpen(true)}>
                 More
@@ -202,13 +205,21 @@ function ExerciseMarker({ exercise, number }: { exercise: WorkoutExercise; numbe
   );
 }
 
-function SetLabel({ n }: { n: number }) {
-  return <span className="w-14 shrink-0 text-[14px] font-semibold text-ink-2">Set {n}</span>;
+/** "Set 2" or "Interval 2"; nothing for a single block of cardio. */
+function SetLabel({ name }: { name: string | null }) {
+  return name ? <span className="min-w-14 shrink-0 text-[14px] font-semibold text-ink-2">{name}</span> : null;
 }
+
+const SOURCE_TEXT: Record<Exclude<SuggestionSource, null>, string> = {
+  'previous-set': 'Filled from your last set',
+  plan: 'Filled from your plan',
+  'last-time': 'Filled from last time',
+};
 
 function DoneSetRow({ set, exercise, locked, actions }: { set: WorkoutSet; exercise: WorkoutExercise; locked: boolean; actions: WorkoutActions }) {
   const fmt = useFormatters();
   const { isBodyweight, kind } = exercise.exercise;
+  const name = setName(kind, set.setNumber, exercise.sets.length);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<SetDraft>(() => toDraft(set));
   const [error, setError] = useState<string | null>(null);
@@ -224,7 +235,7 @@ function DoneSetRow({ set, exercise, locked, actions }: { set: WorkoutSet; exerc
     };
     return (
       <li className="my-1 flex flex-col gap-3 rounded-xl border border-line-strong bg-surface p-3">
-        <p className="text-[14px] font-semibold">Edit set {set.setNumber}</p>
+        <p className="text-[14px] font-semibold">{name ? `Edit ${name.toLowerCase()}` : 'Edit'}</p>
         <SetInputs kind={kind} isBodyweight={isBodyweight} draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} onEnter={save} />
         {error && <p className="text-[14px] text-danger">{error}</p>}
         <div className="flex flex-wrap gap-2">
@@ -252,13 +263,13 @@ function DoneSetRow({ set, exercise, locked, actions }: { set: WorkoutSet; exerc
       <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-done text-on-done">
         <Check className="size-4" aria-hidden strokeWidth={3} />
       </span>
-      <SetLabel n={set.setNumber} />
+      <SetLabel name={name} />
       <span className="min-w-0 flex-1">
         <span className="num block text-[22px] leading-tight">{formatSetValues(set, kind, isBodyweight)}</span>
         {set.performedAt && <span className="block text-[13px] text-ink-2">Done at {fmt.time(set.performedAt)}</span>}
       </span>
       <IconButton
-        label={`Edit set ${set.setNumber}`}
+        label={`Edit ${name ? name.toLowerCase() : exercise.exercise.name}`}
         disabled={locked || pending}
         onClick={() => {
           setDraft(toDraft(set));
@@ -271,13 +282,13 @@ function DoneSetRow({ set, exercise, locked, actions }: { set: WorkoutSet; exerc
   );
 }
 
-function SkippedSetRow({ set, locked, actions }: { set: WorkoutSet; locked: boolean; actions: WorkoutActions }) {
+function SkippedSetRow({ set, name, locked, actions }: { set: WorkoutSet; name: string | null; locked: boolean; actions: WorkoutActions }) {
   return (
     <li className="flex min-h-14 items-center gap-3 py-1.5 text-ink-2">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-ink-3">
         <Ban className="size-4" aria-hidden />
       </span>
-      <SetLabel n={set.setNumber} />
+      <SetLabel name={name} />
       <span className="flex-1 text-[16px] font-semibold">Skipped</span>
       <Button
         variant="ghost"
@@ -291,11 +302,11 @@ function SkippedSetRow({ set, locked, actions }: { set: WorkoutSet; locked: bool
   );
 }
 
-function PlannedSetRow({ set }: { set: WorkoutSet }) {
+function PlannedSetRow({ set, name }: { set: WorkoutSet; name: string | null }) {
   return (
     <li className="flex min-h-12 items-center gap-3 py-1.5 text-ink-2">
       <span className="num flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-line-strong text-[15px]">{set.setNumber}</span>
-      <SetLabel n={set.setNumber} />
+      <SetLabel name={name} />
       <span className="text-[15px]">To do</span>
     </li>
   );
@@ -316,6 +327,8 @@ function CurrentSet({
   actions: WorkoutActions;
 }) {
   const { source, ...suggested } = suggestSet(exercise, set, last);
+  const { kind } = exercise.exercise;
+  const name = setName(kind, set.setNumber, exercise.sets.length);
   // Only the fields changed here; the others show the suggestion (it may arrive after the first render).
   const [edits, setEdits] = useState<Partial<SetDraft>>({});
   const [error, setError] = useState<string | null>(null);
@@ -324,20 +337,22 @@ function CurrentSet({
 
   const done = () => {
     if (locked || pending) return;
-    const result = validateSetDraft(exercise.exercise.kind, draft);
+    const result = validateSetDraft(kind, draft);
     if (!result.ok) return setError(result.error);
     setError(null);
     actions.completeSet(exercise, set, result.values);
   };
 
   return (
-    <li className="my-1 flex flex-col gap-3 rounded-xl border-2 border-now bg-now-soft p-3 sm:p-4" aria-label={`Set ${set.setNumber}, current`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[17px] font-bold">Set {set.setNumber}</p>
-        {source && <p className="text-[13px] text-ink-2">{source === 'previous-set' ? 'Filled from your last set' : 'Filled from last time'}</p>}
-      </div>
+    <li className="my-1 flex flex-col gap-3 rounded-xl border-2 border-now bg-now-soft p-3 sm:p-4" aria-label={`${name ?? exercise.exercise.name}, current`}>
+      {(name || source) && (
+        <div className="flex items-baseline justify-between gap-3">
+          {name && <p className="text-[17px] font-bold">{name}</p>}
+          {source && <p className="text-[13px] text-ink-2">{SOURCE_TEXT[source]}</p>}
+        </div>
+      )}
       <SetInputs
-        kind={exercise.exercise.kind}
+        kind={kind}
         isBodyweight={exercise.exercise.isBodyweight}
         draft={draft}
         onChange={(patch) => setEdits((e) => ({ ...e, ...patch }))}
@@ -351,7 +366,7 @@ function CurrentSet({
       )}
       <div className="grid grid-cols-[auto_1fr] gap-2">
         <Button disabled={locked || pending} onClick={() => actions.setStatus(set, 'skipped')}>
-          Skip set
+          {kind === 'cardio' ? 'Skip' : 'Skip set'}
         </Button>
         <Button variant="primary" size="lg" icon={<Check className="size-5" aria-hidden strokeWidth={3} />} loading={pending} disabled={locked} onClick={done}>
           Done

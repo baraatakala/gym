@@ -54,12 +54,24 @@ export interface SessionSummary {
   distanceKm: number;
 }
 
-/** What one set records. Strength: weight and reps. Timed: a time. Cardio: a time and maybe a distance. */
+/**
+ * What one set records. Strength: weight and reps. Timed: a time. Cardio: a time, and if known the distance and
+ * the speed and incline set on the machine.
+ */
 export interface SetValues {
   weightKg: number | null;
   reps: number | null;
   durationSeconds: number | null;
   distanceKm: number | null;
+  speedKmh: number | null;
+  inclinePercent: number | null;
+}
+
+/** What a plan asks of a cardio exercise: a time, speed and incline, each optional (all null for other exercises). */
+export interface CardioTarget {
+  durationSeconds: number | null;
+  speedKmh: number | null;
+  inclinePercent: number | null;
 }
 
 export interface WorkoutSet extends SetValues {
@@ -75,6 +87,8 @@ export interface WorkoutExercise {
   plannedSets: number;
   status: ExerciseStatus;
   notes: string | null;
+  /** The plan's target for a cardio exercise, copied when the workout started. */
+  target: CardioTarget;
   exercise: {
     id: number;
     name: string;
@@ -106,7 +120,10 @@ export interface PlanSummary {
   notes: string | null;
   isActive: boolean;
   exerciseCount: number;
+  /** Sets of strength and timed exercises; cardio is counted by time instead. */
   plannedSetCount: number;
+  cardioCount: number;
+  plannedCardioSeconds: number;
   sessionCount: number;
   lastStartedAt: string | null;
   hasHistory: boolean;
@@ -114,8 +131,10 @@ export interface PlanSummary {
 
 export interface PlanExercise {
   exerciseId: number;
+  /** Always 1 for a cardio exercise, which is planned by its target instead. */
   plannedSets: number;
   notes: string | null;
+  target: CardioTarget;
 }
 
 export interface PlanDetail {

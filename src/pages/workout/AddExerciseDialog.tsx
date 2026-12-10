@@ -6,9 +6,11 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { ErrorState, Spinner } from '@/components/ui/feedback';
 import { controlClass } from '@/components/ui/fields';
-import { Stepper } from './SetEditor';
+import type { CardioTarget } from '@/data/types';
+import { CardioTargetInputs, Stepper } from './SetEditor';
 import { cx } from '@/lib/cx';
 import { EXERCISE_KIND } from '@/lib/labels';
+import { NO_TARGET, toTargetDraft, validateCardioTarget, type TargetDraft } from '@/lib/setInput';
 
 interface Props {
   open: boolean;
@@ -17,18 +19,32 @@ interface Props {
   existing: ReadonlySet<number>;
   /** Plans cannot hold an exercise twice; a workout can. */
   allowDuplicates: boolean;
+  /** A plan asks a cardio exercise for its time, speed and incline; a workout records them when they are done. */
+  askCardioTarget: boolean;
   pending: boolean;
-  onAdd: (exerciseId: number, plannedSets: number) => void;
+  /** Cardio is one block of time: one set, and in a plan its target. */
+  onAdd: (exerciseId: number, plannedSets: number, target: CardioTarget) => void;
   confirmLabel: string;
 }
 
-/** Pick an active exercise from the library, with a number of sets. */
-export function AddExerciseDialog({ open, onClose, existing, allowDuplicates, pending, onAdd, confirmLabel }: Props) {
+/** Pick an active exercise from the library: with a number of sets, or for cardio its time, speed and incline. */
+export function AddExerciseDialog({ open, onClose, existing, allowDuplicates, askCardioTarget, pending, onAdd, confirmLabel }: Props) {
   const exercises = useExercises();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
-  // null until changed here: a cardio exercise starts at one set (one run or ride), others at three.
-  const [setsInput, setSets] = useState<string | null>(null);
+  const [sets, setSets] = useState('3');
+  const [targetDraft, setTargetDraft] = useState<TargetDraft>(() => toTargetDraft(NO_TARGET));
+  // Each opening starts afresh: the exercise just added is not still chosen, with its values (UI-26).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setQuery('');
+      setSelected(null);
+      setSets('3');
+      setTargetDraft(toTargetDraft(NO_TARGET));
+    }
+  }
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -37,33 +53,27 @@ export function AddExerciseDialog({ open, onClose, existing, allowDuplicates, pe
       .filter((e) => !q || e.name.toLowerCase().includes(q) || e.primaryMuscle.toLowerCase().includes(q) || (e.equipment ?? '').toLowerCase().includes(q));
   }, [exercises.data, query]);
 
-  const kind = exercises.data?.find((e) => e.id === selected)?.kind;
-  const sets = setsInput ?? (kind === 'cardio' ? '1' : '3');
+  const cardio = exercises.data?.find((e) => e.id === selected)?.kind === 'cardio';
   const plannedSets = Number(sets);
-  const setsValid = Number.isInteger(plannedSets) && plannedSets >= 1 && plannedSets <= 20;
-
-  const close = () => {
-    setQuery('');
-    setSelected(null);
-    setSets(null);
-    onClose();
-  };
+  const setsValid = cardio || (Number.isInteger(plannedSets) && plannedSets >= 1 && plannedSets <= 20);
+  const target = cardio && askCardioTarget ? validateCardioTarget(targetDraft) : ({ ok: true, target: NO_TARGET } as const);
+  const valid = selected !== null && setsValid && target.ok;
 
   return (
     <Dialog
       open={open}
-      onClose={close}
+      onClose={onClose}
       title="Add an exercise"
       wide
       footer={
         <>
-          <Button onClick={close}>Cancel</Button>
+          <Button onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
-            disabled={selected === null || !setsValid}
+            disabled={!valid}
             loading={pending}
             onClick={() => {
-              if (selected !== null && setsValid) onAdd(selected, plannedSets);
+              if (valid && target.ok) onAdd(selected, cardio ? 1 : plannedSets, target.target);
             }}
           >
             {confirmLabel}
@@ -133,10 +143,21 @@ export function AddExerciseDialog({ open, onClose, existing, allowDuplicates, pe
         </fieldset>
       )}
 
-      <div className="max-w-56">
-        <Stepper label="Sets" value={sets} onChange={setSets} step={1} min={1} decimals={false} />
-        {!setsValid && <p className="mt-1 text-[14px] text-danger">Choose between 1 and 20 sets.</p>}
-      </div>
+      {!cardio ? (
+        <div className="max-w-56">
+          <Stepper label="Sets" value={sets} onChange={setSets} step={1} min={1} decimals={false} />
+          {!setsValid && <p className="mt-1 text-[14px] text-danger">Choose between 1 and 20 sets.</p>}
+        </div>
+      ) : askCardioTarget ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-[15px] font-semibold">Plan the cardio</legend>
+          <p className="text-[14px] text-ink-2">Each is optional. The workout fills them in for you to confirm or change.</p>
+          <CardioTargetInputs draft={targetDraft} onChange={(patch) => setTargetDraft((d) => ({ ...d, ...patch }))} />
+          {!target.ok && <p className="text-[14px] text-danger">{target.error}</p>}
+        </fieldset>
+      ) : (
+        <p className="text-[14px] text-ink-2">Cardio is recorded by time: enter the time, speed and incline when you do it.</p>
+      )}
     </Dialog>
   );
 }

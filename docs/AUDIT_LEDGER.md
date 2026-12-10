@@ -69,6 +69,8 @@ mode, against mocked data ([TESTING.md](TESTING.md#browser-check)).
 | UI-23 | Low | Found in the same review: names typed in a hurry ("hack squat", "Seated Calf Raise Machine.") and one muscle under several spellings ("quads" and "quadriceps", "tricep", "Shoulder"), so "Sets by muscle" split one group into rows. The "character-rendering issue" the review reported in a muscle label was not reproducible: the stored text was plain ASCII, and the PDFs' font covers it. | Migration `…tidy_exercise_names_and_muscles` tidied the production library (approved by the owner on 2026-12-10); workouts keep their links, so history shows the new names. The exercise form saves names in title case and muscles as one of 15 standard groups (`lib/exerciseText.ts`), and shows what it will save. Tests: `exercise-tidy.test.ts`, `exerciseText.test.ts`, browser `timed-and-cardio`. | Fixed |
 | UI-24 | Medium | Found 2026-12-10: a workout done without the app at hand can only be recorded as happening now, because a workout starts at the server's time (AUD-06). The owner's leg workout needed three data corrections in production (ENG-06). | Open: a way to log a past workout (date, start time, duration) under the same rules for its sets. | Open |
 | UI-25 | Low | Found while adding the exercise type choice: the options of every segmented control (Progress, body weight, settings, the exercise form) were 36 px tall, below the 44 px minimum. | The options are 44 px tall. Browser `progress` measures them: it failed with the old style ("36, 36, … px tall") and passes now. | Fixed |
+| UI-26 | High | Found by the owner on 2026-12-11: adding Running to a plan asked for "Sets 1", with nowhere to set the time or the treadmill's speed and incline, and a cardio set could not record them either. Cardio had been modelled as sets of time, like a plank. | Migration `20261210220337_cardio_time_speed_and_incline` (applied 2026-12-11, approved by the owner): a plan's cardio is one set with an optional time, speed and incline (only cardio has them), copied into the workout when it starts; a cardio set records speed and incline; an exercise in a plan keeps its kind; the views give the entered (else derived) speed and count a plan's cardio by time. The plan editor and the add-exercise dialog ask cardio for time, speed and incline instead of sets; the workout fills them in from the plan and names no "Set 1". Tests: `cardio-targets.test.ts`, `setInput.test.ts`, `format.test.ts`, `AddExerciseDialog.test.tsx`, `ExerciseBlock.test.tsx`, browser `plan-cardio` and `timed-and-cardio`. | Fixed |
+| UI-27 | Low | Found while fixing UI-26: the add-exercise dialog kept the exercise just added chosen, with its values, when it opened again; in a plan, "Add to plan" stayed enabled for an exercise already in it. | Each opening starts afresh. `AddExerciseDialog.test.tsx` "starts afresh…" failed before the change and passes after it. | Fixed |
 
 ## Engineering review (2026-12-09)
 
@@ -87,8 +89,9 @@ Asked for by the owner after the first release, so that new features do not caus
 
 ## Accepted advisor notices
 
-Supabase's advisors report these. They are expected and accepted (checked 2026-12-11, after migrations 8 to 12:
-the same four notices; `workout_sessions_started_at_idx`, reported as unused on 2026-12-08, is in use now).
+Supabase's advisors report these. They are expected and accepted (checked 2026-12-11, after migrations 8 to 12 and
+again after migration 13: the same four notices; `workout_sessions_started_at_idx`, reported as unused on 2026-12-08,
+is in use now).
 
 | Level | Notice | Object | Why it is accepted |
 |---|---|---|---|

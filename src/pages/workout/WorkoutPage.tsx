@@ -297,6 +297,7 @@ function LiveWorkout({ session, exercises }: { session: SessionSummary; exercise
         onClose={() => setDialog(null)}
         existing={new Set(exercises.map((e) => e.exercise.id))}
         allowDuplicates
+        askCardioTarget={false}
         pending={addExercise.isPending}
         confirmLabel="Add to workout"
         onAdd={(exerciseId, plannedSets) =>

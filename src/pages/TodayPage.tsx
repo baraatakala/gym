@@ -9,7 +9,7 @@ import { useFormatters, useSettings } from '@/data/settings';
 import type { BodyWeightEntry, SessionSummary } from '@/data/types';
 import { summarize } from '@/lib/analytics';
 import { periodStart } from '@/lib/dates';
-import { formatClock, formatDistance, formatDuration, formatKg, formatNumber, plural } from '@/lib/format';
+import { formatClock, formatDistance, formatDuration, formatKg, formatNumber, planContents } from '@/lib/format';
 import { expiryReasonText } from '@/lib/labels';
 import { liveActiveSeconds, secondsUntilExpiry } from '@/lib/workoutClock';
 import { useNow } from '@/hooks/useNow';
@@ -127,9 +127,7 @@ function StartSection() {
             <li key={plan.id} className="flex items-center gap-4 py-4">
               <div className="min-w-0 flex-1">
                 <p className="text-[18px] font-bold [font-stretch:85%]">{plan.name}</p>
-                <p className="text-[14px] text-ink-2">
-                  {plural(plan.exerciseCount, 'exercise')}, {plural(plan.plannedSetCount, 'set')}
-                </p>
+                <p className="text-[14px] text-ink-2">{planContents(plan)}</p>
                 <p className="text-[14px] text-ink-2">{plan.lastStartedAt ? `Last done ${fmt.dayYear(plan.lastStartedAt)}` : 'Not done yet'}</p>
               </div>
               <Button

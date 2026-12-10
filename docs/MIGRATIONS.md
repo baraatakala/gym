@@ -21,7 +21,7 @@ The database schema is defined only by `supabase/migrations`. Every migration ha
 
 ## Ledger
 
-All twelve migrations are applied to production (project `ehbwuqtkzwloffvbebco`). Checked against
+All thirteen migrations are applied to production (project `ehbwuqtkzwloffvbebco`). Checked against
 `list_migrations` on 2026-12-11.
 
 | # | Version | Name | What it does | Down script | Production |
@@ -38,6 +38,7 @@ All twelve migrations are applied to production (project `ehbwuqtkzwloffvbebco`)
 | 10 | `20261210105511` | `correct_leg_workout_to_late_evening` | Data correction (ENG-06): moved the same workout 12 hours later, to the evening it was done. A comment only. | Runs no SQL. | Applied 2026-12-10 |
 | 11 | `20261210195827` | `timed_and_cardio_sets` | `exercises.kind` (strength, timed or cardio; fixed once the exercise is used), `workout_sets.duration_seconds` and `distance_km`, the trigger `workout_sets_measure_guard` (a set records only its exercise's measure), and time, distance and speed in the views. | Refuses while any timed or cardio exercise, or any set with a time or distance, exists; otherwise restores the previous schema exactly. | Applied 2026-12-10 |
 | 12 | `20261210200256` | `tidy_exercise_names_and_muscles` | Data only (UI-23): capitalised exercise names, no final full stops, standard muscle groups, one detail kept as a note. Approved by the owner. | Restores the old names and muscles of the rows still as the migration left them. | Applied 2026-12-10 |
+| 13 | `20261210220337` | `cardio_time_speed_and_incline` | UI-26: `workout_sets.speed_kmh` and `incline_percent` (cardio only); `target_duration_seconds`, `target_speed_kmh` and `target_incline_percent` on plan and workout exercises (cardio only, by the trigger `guard_cardio_targets`); a plan's cardio is one set; `start_workout_from_plan` copies the targets; an exercise in a plan keeps its kind; `workout_set_log` gives the entered (else derived) speed, the incline and the speed as entered; `workout_plan_overview` counts cardio by time. | Refuses while any set has a speed or incline, or any plan or workout exercise a target; otherwise restores the previous schema exactly. | Applied 2026-12-11 |
 
 Each finding is explained in [AUDIT_LEDGER.md](AUDIT_LEDGER.md).
 
@@ -66,6 +67,10 @@ Each finding is explained in [AUDIT_LEDGER.md](AUDIT_LEDGER.md).
   They are recorded as migrations 8 to 10, comment only (ENG-06), and rule 7 above now covers such corrections.
 - **2026-12-10, evening.** Migrations 11 and 12 were applied with `apply_migration` after the owner approved them;
   the files were renamed to the versions it recorded.
+- **2026-12-11, 02:03 Dubai time.** Migration 13 (UI-26) was applied the same way after the owner approved it. No
+  plan or workout held cardio yet, so no row changed. The file was written as `20261210210441_…` and renamed to the
+  recorded `20261210220337_…`; the live fingerprint was refreshed, and the types generated from production were
+  identical to the edited `database.types.ts`.
 
 ## Adding a migration
 

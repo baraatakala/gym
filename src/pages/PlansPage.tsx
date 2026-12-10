@@ -5,7 +5,7 @@ import { useDeletePlan, usePlans, useSetPlanActive } from '@/data/plans';
 import { useActiveSession, useStartWorkout } from '@/data/workouts';
 import { useFormatters } from '@/data/settings';
 import type { PlanSummary } from '@/data/types';
-import { plural } from '@/lib/format';
+import { planContents, plural } from '@/lib/format';
 import { Button, ButtonLink, IconButton } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState, Spinner } from '@/components/ui/feedback';
@@ -86,7 +86,7 @@ function PlanRow({ plan }: { plan: PlanSummary }) {
         </div>
         {plan.notes && <p className="mt-0.5 line-clamp-2 max-w-prose text-[15px] text-ink-2">{plan.notes}</p>}
         <p className="mt-1 text-[14px] text-ink-2">
-          {plural(plan.exerciseCount, 'exercise')}, {plural(plan.plannedSetCount, 'set')}.{' '}
+          {planContents(plan)}.{' '}
           {plan.sessionCount > 0 && plan.lastStartedAt
             ? `Done ${plural(plan.sessionCount, 'time')}, last on ${fmt.dayYear(plan.lastStartedAt)}.`
             : 'Not done yet.'}

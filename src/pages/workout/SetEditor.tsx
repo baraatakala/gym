@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { ExerciseKind } from '@/data/types';
 import { cx } from '@/lib/cx';
-import { stepValue, type SetDraft } from '@/lib/setInput';
+import { stepValue, type SetDraft, type TargetDraft } from '@/lib/setInput';
 
 interface StepperProps {
   label: string;
@@ -80,7 +80,7 @@ interface SetInputsProps {
   onEnter?: () => void;
 }
 
-/** The inputs one set needs: weight and reps (strength), a time (timed), or a time and a distance (cardio). */
+/** The inputs one set needs: weight and reps (strength), a time (timed), or a time, speed, incline and distance (cardio). */
 export function SetInputs({ kind, isBodyweight, draft, onChange, disabled, onEnter }: SetInputsProps) {
   const shared = { disabled, onEnter };
   if (kind === 'strength') {
@@ -105,17 +105,50 @@ export function SetInputs({ kind, isBodyweight, draft, onChange, disabled, onEnt
       <Stepper label="Minutes" value={draft.minutes} onChange={(minutes) => onChange({ minutes })} step={1} min={0} decimals={false} {...shared} />
       <Stepper label="Seconds" value={draft.seconds} onChange={(seconds) => onChange({ seconds })} step={5} min={0} decimals={false} {...shared} />
       {kind === 'cardio' && (
-        <Stepper
-          label="Distance, km (optional)"
-          unit="kilometres"
-          value={draft.distance}
-          onChange={(distance) => onChange({ distance })}
-          step={0.1}
-          min={0}
-          decimals
-          {...shared}
-        />
+        <>
+          <Stepper
+            label="Speed, km/h (optional)"
+            unit="kilometres per hour"
+            value={draft.speed}
+            onChange={(speed) => onChange({ speed })}
+            step={0.5}
+            min={0}
+            decimals
+            {...shared}
+          />
+          <Stepper
+            label="Incline, % (optional)"
+            unit="percent"
+            value={draft.incline}
+            onChange={(incline) => onChange({ incline })}
+            step={0.5}
+            min={0}
+            decimals
+            {...shared}
+          />
+          <Stepper
+            label="Distance, km (optional)"
+            unit="kilometres"
+            value={draft.distance}
+            onChange={(distance) => onChange({ distance })}
+            step={0.1}
+            min={0}
+            decimals
+            {...shared}
+          />
+        </>
       )}
+    </div>
+  );
+}
+
+/** What a plan asks of a cardio exercise: a time, speed and incline, each optional. */
+export function CardioTargetInputs({ draft, onChange }: { draft: TargetDraft; onChange: (patch: Partial<TargetDraft>) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <Stepper label="Time, min" unit="minutes" value={draft.minutes} onChange={(minutes) => onChange({ minutes })} step={5} min={0} decimals={false} />
+      <Stepper label="Speed, km/h" unit="kilometres per hour" value={draft.speed} onChange={(speed) => onChange({ speed })} step={0.5} min={0} decimals />
+      <Stepper label="Incline, %" unit="percent" value={draft.incline} onChange={(incline) => onChange({ incline })} step={0.5} min={0} decimals />
     </div>
   );
 }

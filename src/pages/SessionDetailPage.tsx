@@ -4,7 +4,7 @@ import { ChevronLeft, FileDown, Pencil, Trash2 } from 'lucide-react';
 import { useDeleteSession, useSession, useSessionLog, useUpdateSessionDetails, type LoggedSet } from '@/data/workouts';
 import { useFormatters } from '@/data/settings';
 import type { ExerciseKind, SessionSummary } from '@/data/types';
-import { formatClock, formatDistance, formatDuration, formatKg, formatNumber, formatSetValues, formatSpeed } from '@/lib/format';
+import { formatClock, formatDistance, formatDuration, formatKg, formatNumber, formatSetValues, formatSpeed, formatTimed } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { EXERCISE_KIND, sessionStatusLabel } from '@/lib/labels';
 import { createReport, pdfFileName } from '@/lib/pdf';
@@ -77,17 +77,25 @@ function pdfTable(ex: ExerciseGroup, time: (iso: string) => string): { head: str
       numeric: [2, 3, 4, 5, 6],
     };
   }
-  const cardio = ex.kind === 'cardio';
+  if (ex.kind === 'cardio') {
+    return {
+      head: ['Interval', 'Status', 'Time', 'Distance (km)', 'Speed (km/h)', 'Incline (%)', 'Done at'],
+      rows: ex.sets.map((s) => [
+        s.setNumber,
+        SET_STATUS_TEXT[s.status],
+        blank(done(s)?.durationSeconds ?? null, formatClock),
+        blank(done(s)?.distanceKm ?? null, (v) => formatNumber(v, 3)),
+        blank(s.speedKmh, (v) => formatNumber(v, 1)),
+        blank(done(s)?.inclinePercent ?? null, (v) => formatNumber(v, 1)),
+        at(s),
+      ]),
+      numeric: [2, 3, 4, 5, 6],
+    };
+  }
   return {
-    head: ['Set', 'Status', 'Time', ...(cardio ? ['Distance (km)', 'Speed (km/h)'] : []), 'Done at'],
-    rows: ex.sets.map((s) => [
-      s.setNumber,
-      SET_STATUS_TEXT[s.status],
-      blank(done(s)?.durationSeconds ?? null, formatClock),
-      ...(cardio ? [blank(done(s)?.distanceKm ?? null, (v) => formatNumber(v, 3)), blank(s.speedKmh, (v) => formatNumber(v, 1))] : []),
-      at(s),
-    ]),
-    numeric: cardio ? [2, 3, 4, 5] : [2, 3],
+    head: ['Set', 'Status', 'Time', 'Done at'],
+    rows: ex.sets.map((s) => [s.setNumber, SET_STATUS_TEXT[s.status], blank(done(s)?.durationSeconds ?? null, formatClock), at(s)]),
+    numeric: [2, 3],
   };
 }
 
@@ -110,7 +118,7 @@ function footnote(exercises: ExerciseGroup[]): string {
   return [
     exercises.some((e) => e.kind === 'strength') &&
       'Est. 1RM is an estimate (Epley formula) for loaded sets of 1 to 12 reps. Bodyweight exercises add no volume.',
-    exercises.some((e) => e.kind === 'cardio') && 'Speed is the distance divided by the time.',
+    exercises.some((e) => e.kind === 'cardio') && 'Speed is the speed entered, or else the distance divided by the time.',
   ]
     .filter(Boolean)
     .join(' ');
@@ -325,8 +333,15 @@ const SCREEN_COLUMNS: Record<ExerciseKind, ScreenColumn[]> = {
     { header: 'Est. 1RM', text: (s) => (s.e1rmKg !== null ? formatKg(s.e1rmKg, 1) : null), phone: false },
   ],
   timed: [],
-  cardio: [{ header: 'Speed', text: (s) => (s.speedKmh !== null ? formatSpeed(s.speedKmh) : null), phone: true }],
+  cardio: [
+    { header: 'Speed', text: (s) => (s.speedKmh !== null ? formatSpeed(s.speedKmh) : null), phone: true },
+    { header: 'Incline', text: (s) => (s.status === 'completed' && s.inclinePercent !== null ? `${formatNumber(s.inclinePercent, 1)}%` : null), phone: false },
+  ],
 };
+
+/** A done set as the result column shows it. Cardio's speed and incline have columns of their own. */
+const resultText = (s: LoggedSet, ex: ExerciseGroup) =>
+  ex.kind === 'cardio' && s.durationSeconds !== null ? formatTimed(s.durationSeconds, s.distanceKm) : formatSetValues(s, ex.kind, ex.isBodyweight);
 
 function SetTable({ exercise: ex, time }: { exercise: ExerciseGroup; time: (iso: string) => string }) {
   const columns = SCREEN_COLUMNS[ex.kind];
@@ -335,7 +350,7 @@ function SetTable({ exercise: ex, time }: { exercise: ExerciseGroup; time: (iso:
       <thead>
         <tr className="border-b border-line-strong text-[13px] text-ink-2">
           <th scope="col" className="w-12 py-2 pr-3 font-semibold">
-            Set
+            {ex.kind === 'cardio' ? 'Interval' : 'Set'}
           </th>
           <th scope="col" className="py-2 pr-3 font-semibold">
             Result
@@ -358,7 +373,7 @@ function SetTable({ exercise: ex, time }: { exercise: ExerciseGroup; time: (iso:
               <td className="num py-2.5 pr-3 align-top text-[17px]">{s.setNumber}</td>
               <td className="py-2.5 pr-3">
                 {s.status === 'completed' ? (
-                  <span className="num text-[18px]">{formatSetValues(s, ex.kind, ex.isBodyweight)}</span>
+                  <span className="num text-[18px]">{resultText(s, ex)}</span>
                 ) : (
                   <span className="text-ink-2">{SET_STATUS_TEXT[s.status]}</span>
                 )}

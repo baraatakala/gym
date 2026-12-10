@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   createFormatters,
+  formatCardioTarget,
   formatClock,
   formatDistance,
   formatDuration,
   formatKg,
   formatNumber,
+  planContents,
   formatSet,
   formatSetValues,
   formatSpeed,
@@ -32,15 +34,55 @@ describe('numbers', () => {
   });
 
   it('writes timed and cardio sets as a clock, with the distance first', () => {
-    const time = (durationSeconds: number, distanceKm: number | null = null) => ({ weightKg: null, reps: null, durationSeconds, distanceKm });
+    const time = (durationSeconds: number, distanceKm: number | null = null, speedKmh: number | null = null, inclinePercent: number | null = null) => ({
+      weightKg: null,
+      reps: null,
+      durationSeconds,
+      distanceKm,
+      speedKmh,
+      inclinePercent,
+    });
     expect(formatSetValues(time(45), 'timed', false)).toBe('0:45');
     expect(formatSetValues(time(1800, 5), 'cardio', false)).toBe('5 km in 30:00');
     expect(formatSetValues(time(3725, 21.1), 'cardio', false)).toBe('21.1 km in 1:02:05');
     expect(formatSetValues(time(1200), 'cardio', false)).toBe('20:00');
-    expect(formatSetValues({ weightKg: 80, reps: 5, durationSeconds: null, distanceKm: null }, 'strength', false)).toBe('80 kg × 5');
+    expect(formatSetValues({ ...time(0), weightKg: 80, reps: 5, durationSeconds: null }, 'strength', false)).toBe('80 kg × 5');
     expect(formatDistance(0.75)).toBe('0.75 km');
     expect(formatSpeed(10)).toBe('10 km/h');
     expect(formatSpeed(9.46)).toBe('9.5 km/h');
+  });
+
+  it('UI-26: adds the speed and incline set on the machine to a cardio set', () => {
+    const run = (durationSeconds: number, distanceKm: number | null, speedKmh: number | null, inclinePercent: number | null) => ({
+      weightKg: null,
+      reps: null,
+      durationSeconds,
+      distanceKm,
+      speedKmh,
+      inclinePercent,
+    });
+    expect(formatSetValues(run(1800, null, 10, 2), 'cardio', false)).toBe('30:00 at 10 km/h, 2% incline');
+    expect(formatSetValues(run(1800, 5, 10, null), 'cardio', false)).toBe('5 km in 30:00 at 10 km/h');
+    expect(formatSetValues(run(1800, null, null, 0), 'cardio', false)).toBe('30:00, 0% incline');
+    expect(formatSetValues(run(1800, null, null, 2.5), 'cardio', false)).toBe('30:00, 2.5% incline');
+  });
+});
+
+describe('plans', () => {
+  it('UI-26: writes a cardio target in the order it is set on the machine', () => {
+    expect(formatCardioTarget({ durationSeconds: 1800, speedKmh: 10, inclinePercent: 2 })).toBe('30 min at 10 km/h, 2% incline');
+    expect(formatCardioTarget({ durationSeconds: 2700, speedKmh: null, inclinePercent: null })).toBe('45 min');
+    expect(formatCardioTarget({ durationSeconds: null, speedKmh: 8.5, inclinePercent: null })).toBe('8.5 km/h');
+    expect(formatCardioTarget({ durationSeconds: null, speedKmh: null, inclinePercent: 12 })).toBe('12% incline');
+    expect(formatCardioTarget({ durationSeconds: null, speedKmh: null, inclinePercent: null })).toBe('');
+  });
+
+  it('UI-26: counts cardio by its time, not as sets', () => {
+    const plan = { exerciseCount: 6, plannedSetCount: 18, cardioCount: 0, plannedCardioSeconds: 0 };
+    expect(planContents(plan)).toBe('6 exercises, 18 sets');
+    expect(planContents({ ...plan, exerciseCount: 7, cardioCount: 1, plannedCardioSeconds: 1800 })).toBe('7 exercises, 18 sets and 30 min of cardio');
+    expect(planContents({ ...plan, exerciseCount: 7, cardioCount: 1 })).toBe('7 exercises, 18 sets and cardio');
+    expect(planContents({ exerciseCount: 1, plannedSetCount: 0, cardioCount: 1, plannedCardioSeconds: 3600 })).toBe('1 exercise, 1 h of cardio');
   });
 });
 

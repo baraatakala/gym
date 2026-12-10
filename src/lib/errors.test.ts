@@ -40,12 +40,28 @@ describe('toAppError', () => {
     expect(check('workout_sets_completed_complete')).toBe('Enter the weight and reps (or the time) before marking the set done.');
     expect(check('workout_sets_duration_range')).toBe('The time must be between 1 second and 24 hours.');
     expect(check('workout_sets_distance_range')).toBe('Distance must be more than 0 and at most 1,000 km.');
-    expect(check('workout_sets_one_measure')).toBe('A set records weight and reps, or a time and distance, not both.');
+    expect(check('workout_sets_one_measure')).toBe('A set records weight and reps, or a time with distance, speed and incline, not both.');
     expect(check('exercises_bodyweight_strength_only')).toBe('Only a strength exercise can be a bodyweight exercise.');
     // The triggers' own messages are sentences already.
     expect(errorMessage({ code: 'P0001', message: 'A timed set records only a time' })).toBe('A timed set records only a time.');
     expect(errorMessage({ code: 'P0001', message: "This exercise has been used in a workout, so its type can't change; create a new exercise instead" })).toBe(
       'This exercise is in past workouts, so its type can’t change. Create a new exercise instead.',
+    );
+  });
+
+  it('UI-26: explains the speed, incline and cardio target rules', () => {
+    const check = (relation: string, constraint: string) =>
+      errorMessage({ code: '23514', message: `new row for relation "${relation}" violates check constraint "${constraint}"` });
+    expect(check('workout_sets', 'workout_sets_speed_range')).toBe('Speed must be more than 0 and at most 100 km/h.');
+    expect(check('workout_sets', 'workout_sets_incline_range')).toBe('Incline must be between 0 and 40 %.');
+    expect(check('workout_plan_exercises', 'workout_plan_exercises_target_speed_range')).toBe('The planned speed must be more than 0 and at most 100 km/h.');
+    expect(check('workout_exercises', 'workout_exercises_target_incline_range')).toBe('The planned incline must be between 0 and 40 %.');
+    expect(check('workout_plan_exercises', 'workout_plan_exercises_target_duration_range')).toBe('The planned time must be between 1 second and 24 hours.');
+    expect(errorMessage({ code: 'P0001', message: "This exercise is in a plan, so its type can't change; remove it from the plan first" })).toBe(
+      'This exercise is in a plan, so its type can’t change. Remove it from the plan first.',
+    );
+    expect(errorMessage({ code: 'P0001', message: 'Only a cardio exercise has a target time, speed and incline' })).toBe(
+      'Only a cardio exercise has a target time, speed and incline.',
     );
   });
 
