@@ -15,11 +15,14 @@ The database schema is defined only by `supabase/migrations`. Every migration ha
    turning off RLS needs the owner's explicit approval first, with the impact written down.
 6. Down scripts are stored in the repository. The `rollback` column of `supabase_migrations.schema_migrations` is not
    used.
+7. **Corrections to production data are migrations too.** Write the file and its down script here first, get the
+   owner's approval, then apply it. When the statements would publish the owner's training data (this repository is
+   public), the file records what changed and why in a comment and runs no SQL, as migrations 8 to 10 do (ENG-06).
 
 ## Ledger
 
-All seven migrations are applied to production (project `ehbwuqtkzwloffvbebco`). Checked against
-`list_migrations` on 2026-12-09.
+All twelve migrations are applied to production (project `ehbwuqtkzwloffvbebco`). Checked against
+`list_migrations` on 2026-12-11.
 
 | # | Version | Name | What it does | Down script | Production |
 |---|---|---|---|---|---|
@@ -30,6 +33,11 @@ All seven migrations are applied to production (project `ehbwuqtkzwloffvbebco`).
 | 5 | `20261208183211` | `owner_security_rls` | `private.app_owner`, `private.is_owner()`, `is_tracker_owner()`, owner-only RLS policies, revoked `anon` privileges and `TRUNCATE`. AUD-01, AUD-02. | Restores the previous privileges exactly: RLS on with no policies (the app reads nothing) and Supabase's default grants, including `TRUNCATE`. Removes the owner registration. **This re-opens AUD-02**, so use it only to undo a failed deployment. | Applied 2026-12-08 |
 | 6 | `20261209062038` | `discard_workouts_with_nothing_done` | A workout can be deleted while none of its sets is completed (before: only while it had no exercises), so a plan started by mistake can be discarded. Workouts with a done set stay protected. UI-18. | Restores the previous rule. No data is changed; workouts deleted in the meantime are not restored. | Applied 2026-12-09 |
 | 7 | `20261209082029` | `close_sign_ups_once_owned` | Once the owner is registered, the trigger `refuse_new_accounts` on `auth.users` refuses every new account: sign-up, invitation, anonymous, or added in the dashboard. A project without an owner still accepts its first account. AUD-21. | Removes the trigger and its function. No data is changed; new accounts are possible again as far as the dashboard's sign-up setting allows. | Applied 2026-12-09 |
+| 8 | `20261210102418` | `correct_leg_workout_29_date_and_duration` | Data correction made outside the repository (ENG-06): moved one workout, logged after the fact, and its sets to the day it was done. In the repository a comment only. | Runs no SQL; the correction is not undone by script. | Applied 2026-12-10 |
+| 9 | `20261210104833` | `adjust_leg_workout_set_times_29` | Data correction (ENG-06): spread the same workout's set times over its 45 minutes. A comment only. | Runs no SQL. | Applied 2026-12-10 |
+| 10 | `20261210105511` | `correct_leg_workout_to_late_evening` | Data correction (ENG-06): moved the same workout 12 hours later, to the evening it was done. A comment only. | Runs no SQL. | Applied 2026-12-10 |
+| 11 | `20261210195827` | `timed_and_cardio_sets` | `exercises.kind` (strength, timed or cardio; fixed once the exercise is used), `workout_sets.duration_seconds` and `distance_km`, the trigger `workout_sets_measure_guard` (a set records only its exercise's measure), and time, distance and speed in the views. | Refuses while any timed or cardio exercise, or any set with a time or distance, exists; otherwise restores the previous schema exactly. | Applied 2026-12-10 |
+| 12 | `20261210200256` | `tidy_exercise_names_and_muscles` | Data only (UI-23): capitalised exercise names, no final full stops, standard muscle groups, one detail kept as a note. Approved by the owner. | Restores the old names and muscles of the rows still as the migration left them. | Applied 2026-12-10 |
 
 Each finding is explained in [AUDIT_LEDGER.md](AUDIT_LEDGER.md).
 
@@ -52,6 +60,12 @@ Each finding is explained in [AUDIT_LEDGER.md](AUDIT_LEDGER.md).
   `supabase migration repair --status applied 20261208150721`.
 - `supabase/schema/baseline-fingerprint.json` was captured from production before migration 2 and proves the
   baseline file rebuilds the original schema exactly.
+- **2026-12-10, morning: three data corrections outside the repository.** The owner's leg workout, logged after
+  the fact, was moved to the day and evening it was done with three `apply_migration` calls that switched the guard
+  triggers off for one transaction each. Production's history then had three versions the repository lacked.
+  They are recorded as migrations 8 to 10, comment only (ENG-06), and rule 7 above now covers such corrections.
+- **2026-12-10, evening.** Migrations 11 and 12 were applied with `apply_migration` after the owner approved them;
+  the files were renamed to the versions it recorded.
 
 ## Adding a migration
 

@@ -4,9 +4,9 @@ import { useSessions } from '@/data/workouts';
 import { usePlans } from '@/data/plans';
 import { useFormatters } from '@/data/settings';
 import type { SessionStatus, SessionSummary } from '@/data/types';
-import { listTotals, notCountedNote, sortBy, type ListTotals } from '@/lib/analytics';
+import { listTotals, notCountedNote, sortBy, timedNote, type ListTotals } from '@/lib/analytics';
 import { addDays, periodStart, RANGE_PRESETS, type ISODate } from '@/lib/dates';
-import { formatDuration, formatKg, formatNumber, plural } from '@/lib/format';
+import { formatClock, formatDistance, formatDuration, formatKg, formatNumber, plural } from '@/lib/format';
 import { sessionStatusLabel } from '@/lib/labels';
 import { describeRange, resolveRange, type RangeState } from '@/lib/range';
 import { createReport, pdfFileName } from '@/lib/pdf';
@@ -87,18 +87,22 @@ export function HistoryPage() {
         generatedAt: fmt.dateTime(now),
         demo: visible.some((s) => s.isDemo),
       });
+      const timed = visible.some((s) => s.timedSeconds > 0);
       report.facts([
         ['Workouts', formatNumber(totals.workouts, 0)],
         ['Sets done', formatNumber(totals.sets, 0)],
         ['Reps', formatNumber(totals.reps, 0)],
         ['Volume', formatKg(totals.volume, 0)],
+        ...(totals.timedSeconds > 0 ? [['Timed and cardio', formatDuration(totals.timedSeconds)] as const] : []),
+        ...(totals.distanceKm > 0 ? [['Distance', formatDistance(totals.distanceKm)] as const] : []),
       ]);
       report.paragraph(
         'Volume is weight × reps of completed sets of loaded exercises; bodyweight exercises add no volume.' +
           (totals.cancelled + totals.empty > 0 ? ' Cancelled workouts and workouts with no set done are listed but not counted in the totals.' : ''),
       );
+      // Time and distance columns only when a listed workout has timed or cardio sets.
       report.table(
-        ['Date', 'Time', 'Workout', 'Status', 'Active time', 'Sets done', 'Skipped', 'Reps', 'Volume (kg)'],
+        ['Date', 'Time', 'Workout', 'Status', 'Active time', 'Sets done', 'Skipped', 'Reps', 'Volume (kg)', ...(timed ? ['Timed', 'Distance (km)'] : [])],
         visible.map((s) => [
           fmt.dayYear(s.startedAt),
           fmt.time(s.startedAt),
@@ -109,8 +113,9 @@ export function HistoryPage() {
           s.skippedSets,
           s.totalReps,
           formatNumber(s.volumeKg, 1),
+          ...(timed ? [s.timedSeconds > 0 ? formatClock(s.timedSeconds) : '', s.distanceKm > 0 ? formatNumber(s.distanceKm, 2) : ''] : []),
         ]),
-        { numeric: [5, 6, 7, 8] },
+        { numeric: timed ? [5, 6, 7, 8, 9, 10] : [5, 6, 7, 8] },
       );
       report.save(pdfFileName('history', today));
     } catch (error) {
@@ -192,6 +197,7 @@ export function HistoryPage() {
         <div className={cx('transition-opacity', sessions.isFetching && 'opacity-60')}>
           <p className="mb-4 text-[15px] text-ink-2">
             {plural(totals.workouts, 'workout')}, {plural(totals.sets, 'set')} done, {formatKg(totals.volume, 0)} volume
+            {timedNote(totals)}
             {notCountedNote(totals)}
           </p>
           {groups.map((g) => (
@@ -201,6 +207,7 @@ export function HistoryPage() {
                   <h2 className="text-[18px] font-bold [font-stretch:82%]">{g.label(fmt)}</h2>
                   <p className="text-[14px] text-ink-2">
                     {plural(g.totals.workouts, 'workout')}, {plural(g.totals.sets, 'set')}, {formatKg(g.totals.volume, 0)}
+                    {g.totals.distanceKm > 0 && `, ${formatDistance(g.totals.distanceKm)}`}
                   </p>
                 </div>
               )}

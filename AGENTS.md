@@ -11,7 +11,8 @@ for the current state. `CLAUDE.md` loads this file, so Claude Code reads it at t
   database operations need the owner's explicit approval first, with the impact written down.
 - **Demo data** (`is_demo`) is never shown as real results and never mixed into real statistics.
 - **Production.** Say exactly what you will do before pushing to GitHub, deploying, or changing Supabase or Vercel
-  settings. Never change the database schema outside a migration.
+  settings. Never change the database schema outside a migration, and correct production data only through a
+  migration in this repository, with the owner's approval ([MIGRATIONS.md](docs/MIGRATIONS.md#rules), rule 7).
 - **Honesty.** Report a test as passed only if it ran and passed. If a tool, credential or setting is missing, say
   so; never pretend an operation happened.
 

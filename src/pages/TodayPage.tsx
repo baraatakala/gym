@@ -9,7 +9,7 @@ import { useFormatters, useSettings } from '@/data/settings';
 import type { BodyWeightEntry, SessionSummary } from '@/data/types';
 import { summarize } from '@/lib/analytics';
 import { periodStart } from '@/lib/dates';
-import { formatClock, formatKg, formatNumber, plural } from '@/lib/format';
+import { formatClock, formatDistance, formatDuration, formatKg, formatNumber, plural } from '@/lib/format';
 import { expiryReasonText } from '@/lib/labels';
 import { liveActiveSeconds, secondsUntilExpiry } from '@/lib/workoutClock';
 import { useNow } from '@/hooks/useNow';
@@ -206,7 +206,10 @@ function ThisWeek() {
           <Stat label="Volume, kg" value={formatNumber(s.volumeKg, 0)} />
         </dl>
       )}
-      <p className="mt-2 text-[13px] text-ink-2">Completed sets from finished workouts. Volume counts loaded exercises only.</p>
+      <p className="mt-2 text-[13px] text-ink-2">
+        Completed sets from finished workouts. Volume counts loaded exercises only.
+        {s && s.timedSeconds > 0 && ` Timed and cardio: ${formatDuration(s.timedSeconds)}${s.distanceKm > 0 ? `, ${formatDistance(s.distanceKm)}` : ''}.`}
+      </p>
     </section>
   );
 }

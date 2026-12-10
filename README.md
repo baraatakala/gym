@@ -12,11 +12,11 @@ database views, so the screen and the reports always agree.
 | Screen | What you can do |
 |---|---|
 | **Today** | See the running workout, start one from a plan or empty, recent workouts, this week's totals, log today's weight. |
-| **Workout** (live) | One-tap set logging with values pre-filled from your last set, skip sets or exercises, add sets or exercises, pause and resume, finish or cancel (or discard it before any set is done). A live clock and the time the workout will end on its own. |
+| **Workout** (live) | One-tap set logging with values pre-filled from your last set: weight and reps, or minutes and seconds (and a distance for cardio), skip sets or exercises, add sets or exercises, pause and resume, finish or cancel (or discard it before any set is done). A live clock and the time the workout will end on its own. |
 | **Plans** | Create, edit, reorder exercises, set planned sets (1–20), archive, delete plans that have no history, start a workout. |
-| **Exercises** | The exercise library: search, filter by muscle, add, edit, archive, mark as bodyweight. |
+| **Exercises** | The exercise library: search, filter by muscle, add, edit, archive. Each exercise is strength (weight × reps; bodyweight if you like), timed (a hold such as a plank) or cardio (time, plus distance if the machine shows one). Names and muscle groups are saved tidied. |
 | **History** | Every closed workout. Filter by dates, status, plan and text; sort; group by month or week; open a workout for set-by-set detail; rename it, add notes; export a PDF. |
-| **Progress** | Analytics over real records only: totals, volume, sets or workouts per week or month, per-exercise trend (best estimated 1RM, heaviest set), breakdown by muscle, exercise or plan, personal records. Every chart has a table view; the whole report exports as a PDF. |
+| **Progress** | Analytics over real records only: totals, volume, sets or workouts per week or month, per-exercise trend (best estimated 1RM and the set it came from, heaviest set; the longest hold; a run's distance and speed), breakdown by muscle, exercise or plan, personal records. Every chart has a table view; the whole report exports as a PDF. |
 | **Body weight** | Add, edit and delete readings; a trend chart and change over any date range. |
 | **Settings** | Choose a 12- or 24-hour clock, see the workout time limits, show or hide demo data, sign out. |
 

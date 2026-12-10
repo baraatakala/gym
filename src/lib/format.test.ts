@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { createFormatters, formatClock, formatDuration, formatKg, formatNumber, formatSet, plural } from './format';
+import {
+  createFormatters,
+  formatClock,
+  formatDistance,
+  formatDuration,
+  formatKg,
+  formatNumber,
+  formatSet,
+  formatSetValues,
+  formatSpeed,
+  plural,
+} from './format';
 
 describe('numbers', () => {
   it('groups thousands and drops trailing zeros', () => {
@@ -18,6 +29,18 @@ describe('numbers', () => {
     expect(formatSet(42.5, 10, false)).toBe('42.5 kg × 10');
     expect(formatSet(0, 12, true)).toBe('12 reps');
     expect(formatSet(10, 8, true)).toBe('+10 kg × 8');
+  });
+
+  it('writes timed and cardio sets as a clock, with the distance first', () => {
+    const time = (durationSeconds: number, distanceKm: number | null = null) => ({ weightKg: null, reps: null, durationSeconds, distanceKm });
+    expect(formatSetValues(time(45), 'timed', false)).toBe('0:45');
+    expect(formatSetValues(time(1800, 5), 'cardio', false)).toBe('5 km in 30:00');
+    expect(formatSetValues(time(3725, 21.1), 'cardio', false)).toBe('21.1 km in 1:02:05');
+    expect(formatSetValues(time(1200), 'cardio', false)).toBe('20:00');
+    expect(formatSetValues({ weightKg: 80, reps: 5, durationSeconds: null, distanceKm: null }, 'strength', false)).toBe('80 kg × 5');
+    expect(formatDistance(0.75)).toBe('0.75 km');
+    expect(formatSpeed(10)).toBe('10 km/h');
+    expect(formatSpeed(9.46)).toBe('9.5 km/h');
   });
 });
 

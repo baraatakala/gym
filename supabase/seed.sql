@@ -5,12 +5,12 @@
 -- Idempotent: safe to run twice.
 -- =============================================================================
 insert into public.exercises (name, primary_muscle, equipment, notes, is_bodyweight) values
-  ('Lat Pulldown', 'Latissimus dorsi', 'Cable machine', 'Vertical pulling movement; target the lats', false),
-  ('Seated Cable Row', 'Upper back', 'Cable machine', 'Horizontal pulling movement; target the mid-back', false),
-  ('Chest-Supported Horizontal Row Machine', 'Upper back', 'Chest-supported row machine', 'Horizontal row with chest support', false),
-  ('45-Degree Back Extension (Roman Chair)', 'Erector spinae', '45-degree Roman chair', 'Hip-hinge/back extension movement; keep the movement controlled', true),
-  ('Barbell Curl', 'Biceps brachii', 'Barbell', 'Standing barbell elbow flexion', false),
-  ('Seated Biceps Curl', 'Biceps brachii', null, 'Equipment not specified; confirm whether this is a curl machine or seated dumbbell curl', false)
+  ('Lat Pulldown', 'Back', 'Cable machine', 'Vertical pulling movement; target the lats', false),
+  ('Seated Cable Row', 'Back', 'Cable machine', 'Horizontal pulling movement; target the mid-back', false),
+  ('Chest-Supported Horizontal Row Machine', 'Back', 'Chest-supported row machine', 'Horizontal row with chest support', false),
+  ('45-Degree Back Extension (Roman Chair)', 'Lower back', '45-degree Roman chair', 'Hip-hinge/back extension movement; keep the movement controlled', true),
+  ('Barbell Curl', 'Biceps', 'Barbell', 'Standing barbell elbow flexion', false),
+  ('Seated Biceps Curl', 'Biceps', null, 'Equipment not specified; confirm whether this is a curl machine or seated dumbbell curl', false)
 on conflict do nothing;
 
 insert into public.workout_plans (name, notes) values

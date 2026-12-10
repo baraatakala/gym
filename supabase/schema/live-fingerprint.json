@@ -1,19 +1,19 @@
 {
   "description": "Production schema fingerprint AFTER the latest migration. Refresh after every production migration (docs/MIGRATIONS.md → Drift check). tests/db/fingerprint.test.ts rebuilds all migrations in PGlite and must reproduce these hashes exactly.",
   "project_ref": "ehbwuqtkzwloffvbebco",
-  "captured_at": "2026-12-09T08:22:11Z",
-  "migration_version": "20261209082029",
+  "captured_at": "2026-12-10T20:41:05Z",
+  "migration_version": "20261210200256",
   "hashes": {
     "column_privileges": "8b102fdef5bd5803e4ee6a4e4011c35c",
-    "columns": "786481b54fb8efca9c8b0be1b054b003",
-    "constraints": "c1075b279002ead9f8a0bde19d1787ee",
-    "functions": "effb86168b4aec7b76d1673f15ad1efb",
+    "columns": "4b6d9ce39802a6e15523c45e55a879ad",
+    "constraints": "100d94c115f81a64fc985830bbb6f8c2",
+    "functions": "24aad9d01789e45a23122d4b251925a8",
     "indexes": "7242d1eff8c3cc1c0760f83256772c89",
     "policies": "ebe274b2fa651e22e983e72dc39c20fb",
     "relations": "4bf9cd959b124d2a7115a740f1d91cab",
     "schemas": "d1a7faf88185e073215633822a040a27",
     "table_privileges": "ec65b8afb96c92588c2695a44a5bb424",
-    "triggers": "0e01f9060fc126c97ea3af3201e508c3",
-    "views": "682f75bb837def0727021036a96ad0af"
+    "triggers": "c35bae348835a3219594cd07cbdb521f",
+    "views": "f7ad72d15abb522ff7bd7c67266b213e"
   }
 }

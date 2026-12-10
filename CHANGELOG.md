@@ -5,6 +5,39 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
+Timed and cardio exercises, and the answers to an outside review of the owner's data (UI-21 to UI-23 in
+[docs/AUDIT_LEDGER.md](docs/AUDIT_LEDGER.md#interface-review-2026-12-08)).
+
+### Added
+
+- Timed and cardio exercises. An exercise is now strength (weight × reps, as before), timed (a hold such as a
+  plank: time only) or cardio (time, plus the distance if the machine shows one). Their sets take minutes and
+  seconds, and a distance for cardio. The workout page, History, Today, Progress and the PDFs show their time,
+  distance and speed; they add no reps or volume. Migration `20261210195827_timed_and_cardio_sets`, applied to
+  production on 2026-12-10.
+- The exercise form saves names in title case and the muscle as one of 15 standard groups, and shows what it will
+  save (UI-23).
+
+### Changed
+
+- Progress names the set a best estimated 1RM came from ("from 27 kg × 10"). The rule is unchanged: sets over 12
+  reps get no estimate, so the best one can come from a lighter set than the heaviest (UI-21).
+- Progress says "No trend yet" for an exercise with one workout in the range, instead of drawing one point (UI-22).
+- The exercise library in production was tidied: capitalised names, no final full stops, standard muscle groups
+  (UI-23, migration `20261210200256_tidy_exercise_names_and_muscles`, approved by the owner, applied 2026-12-10).
+- A cardio exercise added to a workout starts with one set. The workout page's "Time" column is now "Done at".
+- Segmented controls have 44 px options (UI-25).
+
+### Fixed
+
+- Three corrections to the owner's data, applied to production outside the repository on 2026-12-10, are recorded
+  as migrations `20261210102418`, `20261210104833` and `20261210105511` (comment only, ENG-06). Logging a past workout
+  without such corrections is open as UI-24.
+- `npm run check` no longer fails between midnight and 01:30 Dubai time: two database tests depended on the clock
+  (ENG-07).
+
 ### Security
 
 - The database refuses any new account once the owner is registered, whatever the dashboard's sign-up setting says

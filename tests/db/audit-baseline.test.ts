@@ -28,6 +28,24 @@ async function startPlan(): Promise<number> {
   return Number(r.id);
 }
 
+/**
+ * Makes a workout stale by inactivity alone (ENG-07). The original schema also ends a workout at midnight in
+ * Asia/Dubai, its only allowed time zone, so the workout must have started today there. With the shortest
+ * inactivity limit it allows (5 minutes), such a workout exists from 00:06:30 Dubai time; before that this returns
+ * false and the test is skipped, instead of failing on the clock.
+ */
+async function makeStaleByInactivity(sid: number): Promise<boolean> {
+  const { ok } = await one<{ ok: boolean }>(db, `select (now() at time zone 'Asia/Dubai')::time >= time '00:06:30' as ok`);
+  if (!ok) return false;
+  await db.exec(`update tracker_settings set inactivity_timeout_minutes = 5`);
+  await withTriggersDisabled(
+    db,
+    `update workout_sessions set started_at = now() - interval '6 minutes 30 seconds', last_activity_at = now() - interval '6 minutes' where id = ${sid}`,
+  );
+  return true;
+}
+const BEFORE_0630 = 'Before 00:06:30 in Asia/Dubai no workout can be both started today and inactive for 6 minutes (ENG-07).';
+
 beforeEach(async () => {
   db = await buildDb({ upTo: BASELINE, seed: false, users: false });
   await seedCatalogue();
@@ -86,22 +104,16 @@ describe('baseline defects (pre-fix behaviour)', () => {
     ).toBeNull();
   });
 
-  it('AUD-07: a stale (should-be-expired) session can be revived by bumping last_activity_at directly', async () => {
+  it('AUD-07: a stale (should-be-expired) session can be revived by bumping last_activity_at directly', async (ctx) => {
     const sid = await startPlan();
-    await withTriggersDisabled(
-      db,
-      `update workout_sessions set started_at = now() - interval '90 minutes', last_activity_at = now() - interval '61 minutes' where id = ${sid}`,
-    );
+    if (!(await makeStaleByInactivity(sid))) return ctx.skip(BEFORE_0630);
     expect(await errorOf(db.query(`update workout_sessions set last_activity_at = now() where id = ${sid}`))).toBeNull();
     expect(await one<{ n: number }>(db, `select expire_stale_workout_sessions() as n`)).toEqual({ n: 0 });
   });
 
-  it('AUD-08: deleting a planned set on a stale session is allowed and revives it (delete guard ignores expiry limits)', async () => {
+  it('AUD-08: deleting a planned set on a stale session is allowed and revives it (delete guard ignores expiry limits)', async (ctx) => {
     const sid = await startPlan();
-    await withTriggersDisabled(
-      db,
-      `update workout_sessions set started_at = now() - interval '90 minutes', last_activity_at = now() - interval '61 minutes' where id = ${sid}`,
-    );
+    if (!(await makeStaleByInactivity(sid))) return ctx.skip(BEFORE_0630);
     expect(
       await errorOf(
         db.query(

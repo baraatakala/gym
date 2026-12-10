@@ -204,7 +204,8 @@ await check('workout', async (page, state) => {
 /** Turns every set of a workout back into a planned set, as if nothing had been done in it. */
 function undoAllSets(state, sessionId) {
   for (const we of state.wex.filter((x) => x.session_id === sessionId)) {
-    for (const s of we.sets) Object.assign(s, { status: 'planned', weight_kg: null, reps: null, performed_at: null });
+    for (const s of we.sets)
+      Object.assign(s, { status: 'planned', weight_kg: null, reps: null, duration_seconds: null, distance_km: null, performed_at: null });
   }
 }
 
@@ -286,7 +287,8 @@ await check('second-workout', async (page) => {
 await check('history', async (page, state) => {
   await go(page, '/history');
   assert((await page.getByText('(sample)').count()) === 0, 'demo workouts are shown although demo data is off');
-  const summary = new RegExp(`^${countedWorkouts(state)} workouts, .* volume, plus 1 cancelled \\(not counted\\)$`);
+  // The runs add their time and distance after the volume.
+  const summary = new RegExp(`^${countedWorkouts(state)} workouts, .* volume, .+ timed and cardio, [\\d.]+ km, plus 1 cancelled \\(not counted\\)$`);
   assert((await page.getByText(summary).count()) === 1, 'the History totals do not match the counted workouts');
   assert((await runningBar(page).count()) === 1, 'the running-workout bar is missing on History');
   await snap(page, 'm-history');
@@ -299,12 +301,25 @@ await check('workout-detail', async (page, state) => {
   await go(page, `/history/${id}`);
   await page.getByRole('button', { name: 'Export PDF' }).waitFor();
   await snap(page, 'm-workout-detail', true);
+  // A run with a plank: time and distance instead of reps and volume, and the speed of each run.
+  const run = state.sessions.filter((s) => s.title === 'Easy run').at(-1).id;
+  await go(page, `/history/${run}`);
+  await page.getByText('Timed and cardio', { exact: true }).waitFor();
+  await page.getByText('4.75 km in 27:00').waitFor();
+  assert((await page.getByText('Volume', { exact: true }).count()) === 0, 'a workout of only timed and cardio sets shows volume');
+  await snap(page, 'm-workout-detail-run', true);
 });
 
 await check('progress', async (page, state) => {
   await go(page, '/progress');
   const workouts = await page.locator(`xpath=//dt[normalize-space()='Workouts']/following-sibling::dd[1]`).first().textContent();
   assert(workouts === String(countedWorkouts(state)), `Progress counts ${workouts} workouts, expected ${countedWorkouts(state)}`);
+  // UI-25: the options of a segmented control are touch targets too, so at least 44 px tall.
+  await page.getByRole('radio', { name: 'Weeks' }).waitFor({ state: 'attached' });
+  const options = await page
+    .locator('fieldset label:has(input[type="radio"])')
+    .evaluateAll((labels) => labels.filter((l) => l.offsetParent !== null).map((l) => l.getBoundingClientRect().height));
+  assert(options.length >= 5 && options.every((h) => h >= 44), `segmented options are ${options.join(', ')} px tall, below 44`);
   await snap(page, 'm-progress', true);
   await page.getByRole('button', { name: /More filters/ }).click();
   await snap(page, 'm-progress-filters');
@@ -312,6 +327,53 @@ await check('progress', async (page, state) => {
   await table.scrollIntoViewIfNeeded();
   await table.locator('xpath=..').evaluate((el) => (el.scrollLeft = 200));
   await table.locator('xpath=..').screenshot({ path: `${OUT}m-progress-records-scrolled.png` });
+});
+
+await check('timed-and-cardio', async (page, state) => {
+  // A cardio set asks for a time and an optional distance, not weight and reps, and reads back as "4.2 km in 25:30".
+  await go(page, `/workout/${state.activeId}`);
+  const run = page.getByRole('region', { name: 'Treadmill Run' });
+  await run.getByRole('button', { name: /Treadmill Run/ }).click();
+  const current = run.getByRole('listitem', { name: /current/ });
+  await current.getByText('Filled from last time').waitFor();
+  assert((await current.getByLabel('Reps').count()) === 0, 'a cardio set asks for reps');
+  await current.getByLabel('Minutes', { exact: true }).fill('25');
+  await current.getByLabel('Seconds', { exact: true }).fill('30');
+  await current.getByLabel('Distance, km (optional) in kilometres', { exact: true }).fill('4.2');
+  await snap(page, 'm-workout-cardio');
+  await current.getByRole('button', { name: 'Done', exact: true }).click();
+  // Its only set is done, so the page moves on to the next exercise with sets left; open the run again to read it.
+  await run.getByLabel('1 of 1 sets done').waitFor();
+  await run.getByRole('button', { name: /Treadmill Run/, expanded: false }).click();
+  await run.getByText('4.2 km in 25:30').waitFor();
+
+  // A new exercise is saved tidied, and only strength exercises can be bodyweight (UI-23).
+  await go(page, '/exercises');
+  await page.getByText('Cardio', { exact: true }).first().waitFor();
+  await page.getByRole('button', { name: 'New exercise' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name', { exact: true }).fill('wall sit.');
+  await dialog.getByText('Saved as “Wall Sit”.').waitFor();
+  await dialog.getByText('Timed', { exact: true }).click();
+  await dialog.getByText('A hold for time, such as a plank or a wall sit.').waitFor();
+  assert(await dialog.getByRole('radio', { name: 'Timed' }).isChecked(), 'Timed is not selected');
+  assert((await dialog.getByLabel('Bodyweight exercise').count()) === 0, 'a timed exercise offers Bodyweight');
+  await dialog.getByLabel('Main muscle group', { exact: true }).fill('abs');
+  await dialog.getByText('Saved as “Core”.').waitFor();
+  await settle(page);
+  await snap(page, 'm-exercise-timed');
+
+  // Progress: one workout is not a trend (UI-22); a run with distances gets its own chart and records.
+  await go(page, '/progress');
+  const exercise = page.getByRole('combobox', { name: 'Exercise', exact: true });
+  await exercise.selectOption({ label: 'Plank (1 workout)' });
+  await page.getByText('No trend yet').waitFor();
+  await page.getByText('No trend yet').scrollIntoViewIfNeeded();
+  await snap(page, 'm-progress-one-workout');
+  await exercise.selectOption({ label: 'Treadmill Run (4 workouts)' });
+  await page.getByText('Distance per workout, in km.').waitFor();
+  await page.getByRole('table', { name: 'Personal records of timed and cardio exercises' }).waitFor();
+  await snap(page, 'm-progress-cardio', true);
 });
 
 await check('body-weight', async (page, state) => {
@@ -371,12 +433,13 @@ await check(
 
 await check(
   'pdf-export',
-  async (page) => {
+  async (page, state) => {
     for (const [path, name] of [
       ['/history', 'history'],
       ['/progress', 'progress'],
+      ['/history/:run', 'workout-run'],
     ]) {
-      await go(page, path);
+      await go(page, path === '/history/:run' ? `/history/${state.sessions.find((s) => s.title === 'Easy run').id}` : path);
       const download = page.waitForEvent('download');
       await page.getByRole('button', { name: 'Export PDF' }).click();
       const file = `${OUT}${name}.pdf`;

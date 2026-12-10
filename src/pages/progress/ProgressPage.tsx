@@ -6,7 +6,8 @@ import { useFormatters } from '@/data/settings';
 import type { Dataset } from '@/data/bodyWeight';
 import { breakdown, exerciseHistory, personalRecords, periodSeries, summarize, type BreakdownBy, type ExerciseRecord } from '@/lib/analytics';
 import { addDays, RANGE_PRESETS, type Grain, type ISODate } from '@/lib/dates';
-import { formatKg, formatNumber, plural } from '@/lib/format';
+import { formatDistance, formatDuration, formatKg, formatNumber, plural } from '@/lib/format';
+import { cx } from '@/lib/cx';
 import { describeRange, resolveRange, type RangeState } from '@/lib/range';
 import { errorMessage } from '@/lib/errors';
 import { toast } from '@/lib/toast';
@@ -171,7 +172,10 @@ export function ProgressPage() {
         </EmptyState>
       ) : (
         <div className={log.isPlaceholderData ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-          <dl className="mb-10 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
+          <dl
+            // Seven or eight tiles with timed and cardio sets: two rows of four.
+            className={cx('mb-10 grid grid-cols-2 gap-x-6 gap-y-5', summary.timedSeconds > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3 lg:grid-cols-6')}
+          >
             <Stat label="Workouts" value={formatNumber(summary.workouts, 0)} />
             <Stat
               label="Sets done"
@@ -180,6 +184,8 @@ export function ProgressPage() {
             />
             <Stat label="Reps" value={formatNumber(summary.reps, 0)} />
             <Stat label="Volume" value={formatKg(summary.volumeKg, 0)} />
+            {summary.timedSeconds > 0 && <Stat label="Timed and cardio" value={formatDuration(summary.timedSeconds)} />}
+            {summary.distanceKm > 0 && <Stat label="Distance" value={formatDistance(summary.distanceKm)} />}
             <Stat label="Training days" value={formatNumber(summary.trainingDays, 0)} />
             <Stat label="Exercises" value={formatNumber(summary.exercises, 0)} />
           </dl>

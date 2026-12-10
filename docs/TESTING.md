@@ -31,17 +31,21 @@ Pure functions are tested directly; components only where behaviour matters:
 
 - `lib/analytics.test.ts`: only completed sets count; skipped sets are counted separately; bodyweight sets add no
   volume and no 1RM; empty weeks are zeros, not gaps; records break ties predictably; rows with missing keys are
-  dropped instead of guessed; History's totals count exactly what Progress counts.
+  dropped instead of guessed; History's totals count exactly what Progress counts; timed and cardio sets add time
+  and distance, no reps or volume, and get their own records (longest, farthest, fastest); the best estimated 1RM
+  keeps the set it came from (UI-21).
 - `lib/dates.test.ts`: Asia/Dubai calendar dates around midnight, week and month starts, local date-time
   conversion.
-- `lib/setInput.test.ts`, `lib/small.test.ts`: weight and reps parsing, body-weight validation (range, two
-  decimals, not in the future), the environment check that refuses secret keys, the workout clock, chart scales,
-  date ranges.
+- `lib/setInput.test.ts`, `lib/small.test.ts`: weight and reps parsing, minutes, seconds and distance for timed
+  and cardio sets, suggestions by kind, body-weight validation (range, two decimals, not in the future), the
+  environment check that refuses secret keys, the workout clock, chart scales, date ranges.
+- `lib/exerciseText.test.ts`: exercise names saved in title case and muscles as one standard group (UI-23).
+- `lib/format.test.ts`: numbers, times, sets of every kind ("80 kg × 5", "1:30", "5 km in 30:00").
 - `lib/errors.test.ts`: database errors become the right sentence.
 - `lib/toast.test.ts`: a repeated message shows once, at most three at a time, errors stay longer.
 - `pages/workout/ExerciseBlock.test.tsx`: done, skipped, current and to-do sets are told apart by text; Done
   records the pre-filled values with one tap; invalid input is refused with a message; skip and undo; everything is
-  locked while paused.
+  locked while paused; a cardio set asks for minutes, seconds and distance, a timed set for its time only.
 - `components/DataTable.test.tsx`: sorting by column, `aria-sort`, empty values last.
 
 ## Database tests
@@ -53,11 +57,13 @@ with a chosen user id) exactly as PostgREST would, and to `supabase_auth_admin` 
 
 | File | Covers |
 |---|---|
-| `audit-baseline.test.ts` | AUD-01 to AUD-17 reproduced on the original schema. These assert the faulty behaviour on purpose. |
+| `audit-baseline.test.ts` | AUD-01 to AUD-17 reproduced on the original schema. These assert the faulty behaviour on purpose. AUD-07 and AUD-08 are skipped, with the reason, from 00:00 to 00:06:30 Dubai time (ENG-07). |
 | `workout-lifecycle.test.ts` | Starting (plan copy, title snapshot, one open workout, no back-dating), recording sets, derived exercise status, removing sets and exercises, discarding a workout with nothing done, finishing and skipping the rest, pause and resume, immutable history, the four time limits with deterministic clocks, plans, demo flags, the reporting views. |
 | `security.test.ts` | Owner, signed-in stranger and anonymous visitor: what each can read and change; no new account once the owner is registered, while existing accounts keep working (AUD-21); no TRUNCATE; RLS on every table; `SECURITY DEFINER` only for the owner check and the account guard; pinned `search_path`; trigger functions not callable. |
 | `rollback.test.ts` | Each down script restores the previous fingerprint; the full chain returns to the baseline with data in place and re-applies; the baseline rollback refuses to run on data. |
 | `fingerprint.test.ts` | The migrations rebuild production's schema exactly, before and after the changes. See [MIGRATIONS.md](MIGRATIONS.md#drift-check). |
+| `timed-cardio.test.ts` | Exercise kinds; a kind is fixed once used; each kind records only its own measure, in range; a completed set needs its measure (strength exactly as strict as before); finishing skips the rest; the views' time, distance and speed; the down script refuses while timed or cardio data exists. |
+| `exercise-tidy.test.ts` | The UI-23 clean-up renames only rows still as they were, and its down script restores only rows it left untouched; the seed uses the standard muscle groups. |
 
 ## Browser check
 
@@ -65,8 +71,8 @@ with a chosen user id) exactly as PostgREST would, and to `supabase_auth_admin` 
 `dist/` itself, the way Vercel serves it: the rewrites and headers of `vercel.json` apply, so every page runs under
 the production Content Security Policy, and a policy violation is a console error that fails the run.
 `tests/browser/mock-supabase.mjs` answers every Supabase request inside the browser's network layer with twelve
-weeks of generated training data, one time-limited and one cancelled workout, one demo workout, body-weight readings
-and a workout in progress. Nothing reaches a real project, and no real account is needed. The build and the check
+weeks of generated training data, four runs (the last with a plank), one time-limited and one cancelled workout,
+one demo workout, body-weight readings and a workout in progress that ends with a run. Nothing reaches a real project, and no real account is needed. The build and the check
 must use the same `VITE_SUPABASE_URL` (both read `.env.local`).
 
 Checks, each in a fresh browser context:
@@ -81,11 +87,13 @@ Checks, each in a fresh browser context:
 | `discard` | With no set done, the live workout offers "Discard workout" and confirms before deleting; a closed workout with no set done has Delete on its page, one with a done set does not. |
 | `expired-workout` | Opening a workout that ended on its own shows "This workout has ended" and offers no set entry. |
 | `second-workout` | Every Start button is disabled while a workout runs. |
-| `history` | Demo workouts are hidden; the totals equal the completed and timed-out workouts and mention the cancelled one as not counted. |
-| `progress` | The Workouts total matches the same count (demo, cancelled and open workouts excluded). |
+| `history` | Demo workouts are hidden; the totals equal the completed and timed-out workouts, add the runs' time and distance, and mention the cancelled one as not counted. |
+| `workout-detail` | A strength workout, and a run: time and distance instead of reps and volume, each run as "4.75 km in 27:00". |
+| `timed-and-cardio` | A cardio set takes minutes, seconds and distance and reads back as "4.2 km in 25:30"; a new exercise shows its tidied name and muscle, and a timed one offers no Bodyweight; Progress says "No trend yet" for an exercise done once, and shows a run's distance chart and records. |
+| `progress` | The Workouts total matches the same count (demo, cancelled and open workouts excluded). Every option of a segmented control is at least 44 px tall (UI-25). |
 | `body-weight` | The demo reading is not among real readings; long lists are cut to the newest 20. |
 | `desktop`, `dark` | Desktop layouts, chart readouts on hover, table view and sorting, dark mode. |
-| `pdf-export` | History and Progress export complete PDF files. |
+| `pdf-export` | History, Progress and a run's workout page export complete PDF files. |
 
 Any page error or console error fails the run, unless a check provokes it on purpose (`expected` in `smoke.mjs`).
 Look through the screenshots after a visual change: the checks catch broken behaviour, not every layout problem.
@@ -103,6 +111,7 @@ Where each required check is covered. "Pending" items need the owner account in 
 | Plans | Create, edit, reorder | DB `save_workout_plan` test; plan editor in the browser check |
 | | Start a plan: right exercises and set counts | DB "start_workout_from_plan copies the plan in order" |
 | Workout | Weight and reps, complete, skip a set, skip an exercise | DB "recording sets"; `ExerciseBlock.test.tsx`; browser `workout` |
+| | Timed and cardio sets: time and distance | DB `timed-cardio.test.ts`; `ExerciseBlock.test.tsx`; browser `timed-and-cardio` |
 | | Pause and resume | DB pause test; browser `workout` |
 | | Cancel; complete | DB "finishing a workout" |
 | | Discard a workout started by mistake | DB "UI-18: a workout with no set done can be discarded…"; a stranger cannot delete one (`security.test.ts`) |

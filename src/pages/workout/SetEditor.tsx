@@ -1,7 +1,8 @@
 import { useId } from 'react';
 import { Minus, Plus } from 'lucide-react';
+import type { ExerciseKind } from '@/data/types';
 import { cx } from '@/lib/cx';
-import { stepValue } from '@/lib/setInput';
+import { stepValue, type SetDraft } from '@/lib/setInput';
 
 interface StepperProps {
   label: string;
@@ -70,31 +71,51 @@ export function Stepper({ label, unit, value, onChange, step, min, decimals, dis
   );
 }
 
-interface SetFieldsProps {
-  weight: string;
-  reps: string;
-  onWeight: (value: string) => void;
-  onReps: (value: string) => void;
+interface SetInputsProps {
+  kind: ExerciseKind;
   isBodyweight: boolean;
+  draft: SetDraft;
+  onChange: (patch: Partial<SetDraft>) => void;
   disabled?: boolean;
   onEnter?: () => void;
 }
 
-export function SetFields({ weight, reps, onWeight, onReps, isBodyweight, disabled, onEnter }: SetFieldsProps) {
+/** The inputs one set needs: weight and reps (strength), a time (timed), or a time and a distance (cardio). */
+export function SetInputs({ kind, isBodyweight, draft, onChange, disabled, onEnter }: SetInputsProps) {
+  const shared = { disabled, onEnter };
+  if (kind === 'strength') {
+    return (
+      <div className="grid grid-cols-2 gap-3">
+        <Stepper
+          label={isBodyweight ? 'Added weight, kg' : 'Weight, kg'}
+          unit="kilograms"
+          value={draft.weight}
+          onChange={(weight) => onChange({ weight })}
+          step={2.5}
+          min={0}
+          decimals
+          {...shared}
+        />
+        <Stepper label="Reps" value={draft.reps} onChange={(reps) => onChange({ reps })} step={1} min={1} decimals={false} {...shared} />
+      </div>
+    );
+  }
   return (
     <div className="grid grid-cols-2 gap-3">
-      <Stepper
-        label={isBodyweight ? 'Added weight, kg' : 'Weight, kg'}
-        unit="kilograms"
-        value={weight}
-        onChange={onWeight}
-        step={2.5}
-        min={0}
-        decimals
-        disabled={disabled}
-        onEnter={onEnter}
-      />
-      <Stepper label="Reps" value={reps} onChange={onReps} step={1} min={1} decimals={false} disabled={disabled} onEnter={onEnter} />
+      <Stepper label="Minutes" value={draft.minutes} onChange={(minutes) => onChange({ minutes })} step={1} min={0} decimals={false} {...shared} />
+      <Stepper label="Seconds" value={draft.seconds} onChange={(seconds) => onChange({ seconds })} step={5} min={0} decimals={false} {...shared} />
+      {kind === 'cardio' && (
+        <Stepper
+          label="Distance, km (optional)"
+          unit="kilometres"
+          value={draft.distance}
+          onChange={(distance) => onChange({ distance })}
+          step={0.1}
+          min={0}
+          decimals
+          {...shared}
+        />
+      )}
     </div>
   );
 }

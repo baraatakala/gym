@@ -8,6 +8,7 @@ import { ErrorState, Spinner } from '@/components/ui/feedback';
 import { controlClass } from '@/components/ui/fields';
 import { Stepper } from './SetEditor';
 import { cx } from '@/lib/cx';
+import { EXERCISE_KIND } from '@/lib/labels';
 
 interface Props {
   open: boolean;
@@ -26,7 +27,8 @@ export function AddExerciseDialog({ open, onClose, existing, allowDuplicates, pe
   const exercises = useExercises();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
-  const [sets, setSets] = useState('3');
+  // null until changed here: a cardio exercise starts at one set (one run or ride), others at three.
+  const [setsInput, setSets] = useState<string | null>(null);
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -35,13 +37,15 @@ export function AddExerciseDialog({ open, onClose, existing, allowDuplicates, pe
       .filter((e) => !q || e.name.toLowerCase().includes(q) || e.primaryMuscle.toLowerCase().includes(q) || (e.equipment ?? '').toLowerCase().includes(q));
   }, [exercises.data, query]);
 
+  const kind = exercises.data?.find((e) => e.id === selected)?.kind;
+  const sets = setsInput ?? (kind === 'cardio' ? '1' : '3');
   const plannedSets = Number(sets);
   const setsValid = Number.isInteger(plannedSets) && plannedSets >= 1 && plannedSets <= 20;
 
   const close = () => {
     setQuery('');
     setSelected(null);
-    setSets('3');
+    setSets(null);
     onClose();
   };
 
@@ -117,7 +121,7 @@ export function AddExerciseDialog({ open, onClose, existing, allowDuplicates, pe
                     <span className="min-w-0 flex-1">
                       <span className="block font-semibold">{e.name}</span>
                       <span className="block text-[14px] text-ink-2">
-                        {[e.primaryMuscle, e.equipment].filter(Boolean).join(', ')}
+                        {[e.kind !== 'strength' ? EXERCISE_KIND[e.kind].label : null, e.primaryMuscle, e.equipment].filter(Boolean).join(', ')}
                         {existing.has(e.id) && (allowDuplicates ? ' (already in this workout)' : ' (already in this plan)')}
                       </span>
                     </span>

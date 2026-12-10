@@ -142,7 +142,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
           <label
             key={o.value}
             className={cx(
-              'relative flex h-9 flex-1 items-center justify-center rounded-lg px-3 text-[14px] font-semibold whitespace-nowrap transition-colors has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-[var(--focus)] sm:flex-none',
+              'relative flex h-11 flex-1 items-center justify-center rounded-lg px-3 text-[14px] font-semibold whitespace-nowrap transition-colors has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-[var(--focus)] sm:flex-none',
               o.value === value ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
             )}
           >

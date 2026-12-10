@@ -14,6 +14,7 @@ import {
   useSkipExercise,
   useUpdateSessionDetails,
   useUpdateSet,
+  setValuesPatch,
 } from '@/data/workouts';
 import { invalidateWorkoutData } from '@/data/queryClient';
 import { useFormatters, useSettings } from '@/data/settings';
@@ -109,13 +110,13 @@ function LiveWorkout({ session, exercises }: { session: SessionSummary; exercise
   const expandedId = focusedId !== null && exercises.some((e) => e.id === focusedId) ? focusedId : (firstWithPlanned?.id ?? null);
 
   const actions: WorkoutActions = {
-    completeSet: (exercise, set, weightKg, reps) => {
+    completeSet: (exercise, set, values) => {
       const wasLastPlanned = exercise.sets.filter((s) => s.status === 'planned').length === 1;
-      updateSet.mutate({ setId: set.id, patch: { status: 'completed', weight_kg: weightKg, reps } });
+      updateSet.mutate({ setId: set.id, patch: { status: 'completed', ...setValuesPatch(values) } });
       // Move on to the next exercise once this one has nothing left to do.
       if (wasLastPlanned && focusedId === exercise.id) setFocusedId(null);
     },
-    updateSetValues: (set, weightKg, reps) => updateSet.mutate({ setId: set.id, patch: { weight_kg: weightKg, reps } }),
+    updateSetValues: (set, values) => updateSet.mutate({ setId: set.id, patch: setValuesPatch(values) }),
     setStatus: (set, status) => updateSet.mutate({ setId: set.id, patch: { status } }),
     skipExercise: (exercise, skip) => {
       skipExercise.mutate({ workoutExerciseId: exercise.id, skip });

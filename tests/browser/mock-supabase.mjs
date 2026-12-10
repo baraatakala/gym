@@ -57,7 +57,18 @@ export function createState(now) {
     },
     { id: 5, name: 'Barbell Curl', primary_muscle: 'Biceps', equipment: 'Barbell', is_bodyweight: false, base: 25, inc: 2.5, reps: [10, 9, 8] },
     { id: 6, name: 'Seated Biceps Curl', primary_muscle: 'Biceps', equipment: 'Dumbbells', is_bodyweight: false, base: 12, inc: 1, reps: [12, 10, 9] },
-  ];
+  ].map((e) => ({ ...e, kind: 'strength' }));
+  const run = { id: 8, name: 'Treadmill Run', primary_muscle: 'Full body', equipment: 'Treadmill', is_bodyweight: false, kind: 'cardio' };
+  const plank = { id: 9, name: 'Plank', primary_muscle: 'Core', equipment: null, is_bodyweight: false, kind: 'timed' };
+  const exerciseRef = (e) => ({
+    id: e.id,
+    name: e.name,
+    primary_muscle: e.primary_muscle,
+    equipment: e.equipment,
+    is_bodyweight: e.is_bodyweight,
+    kind: e.kind,
+  });
+  const noTime = { duration_seconds: null, distance_km: null };
   const plans = [
     {
       id: 1,
@@ -109,7 +120,7 @@ export function createState(now) {
         planned_sets: 3,
         status: 'pending',
         notes: null,
-        exercise: { id: e.id, name: e.name, primary_muscle: e.primary_muscle, equipment: e.equipment, is_bodyweight: e.is_bodyweight },
+        exercise: exerciseRef(e),
         sets: [],
       };
       e.reps.forEach((reps, si) => {
@@ -120,8 +131,8 @@ export function createState(now) {
         const repsDone = reps + (level % 2 === 0 ? 0 : 1);
         we.sets.push(
           skip || !done
-            ? { id: setId++, set_number: si + 1, status: skip ? 'skipped' : 'planned', weight_kg: null, reps: null, performed_at: null }
-            : { id: setId++, set_number: si + 1, status: 'completed', weight_kg: w, reps: repsDone, performed_at: iso(t) },
+            ? { id: setId++, set_number: si + 1, status: skip ? 'skipped' : 'planned', weight_kg: null, reps: null, ...noTime, performed_at: null }
+            : { id: setId++, set_number: si + 1, status: 'completed', weight_kg: w, reps: repsDone, ...noTime, performed_at: iso(t) },
         );
       });
       list.push(we);
@@ -155,6 +166,50 @@ export function createState(now) {
       addSession({ startMs: date + 18 * 3600_000, status, partial: status === 'expired', skipSome: w % 4 === 1 });
     }
   }
+  // A run on four Saturdays, a little farther each time; the last one ends with a plank, the plank's only workout.
+  for (let w = 4; w >= 1; w--) {
+    const startMs = todayStart - (w * 7 - 1) * DAY + 6 * 3600_000;
+    const id = sid++;
+    const minutes = 24 + (4 - w);
+    const item = (e, position, sets) => ({
+      id: weid++,
+      session_id: id,
+      position,
+      planned_sets: sets.length,
+      status: 'pending',
+      notes: null,
+      exercise: exerciseRef(e),
+      sets,
+    });
+    const timed = (n, seconds, km, atMs) => ({
+      id: setId++,
+      set_number: n,
+      status: 'completed',
+      weight_kg: null,
+      reps: null,
+      duration_seconds: seconds,
+      distance_km: km,
+      performed_at: iso(atMs),
+    });
+    const endMs = startMs + (minutes + (w === 1 ? 5 : 1)) * MIN;
+    wex.push(item(run, 1, [timed(1, minutes * 60, r2(4 + (4 - w) * 0.25), startMs + minutes * MIN)]));
+    if (w === 1) wex.push(item(plank, 2, [timed(1, 75, null, endMs - 3 * MIN), timed(2, 60, null, endMs - MIN)]));
+    sessions.push({
+      id,
+      title: 'Easy run',
+      status: 'completed',
+      workout_plan_id: null,
+      is_demo: false,
+      notes: null,
+      started_at: iso(startMs),
+      ended_at: iso(endMs),
+      last_activity_at: iso(endMs),
+      paused_at: null,
+      accumulated_pause_seconds: 0,
+      expiry_reason: null,
+    });
+  }
+
   // One workout without a plan, and one demo workout.
   addSession({ startMs: todayStart - 3 * DAY + 7 * 3600_000, status: 'completed', partial: true, title: 'Quick pull session', planId: null });
   addSession({ startMs: todayStart - 2 * DAY + 9 * 3600_000, status: 'completed', demo: true, title: 'Back + Biceps (sample)' });
@@ -184,7 +239,7 @@ export function createState(now) {
       planned_sets: 3,
       status: 'pending',
       notes: null,
-      exercise: { id: e.id, name: e.name, primary_muscle: e.primary_muscle, equipment: e.equipment, is_bodyweight: e.is_bodyweight },
+      exercise: exerciseRef(e),
       sets: [],
     };
     e.reps.forEach((reps, si) => {
@@ -197,12 +252,24 @@ export function createState(now) {
               status: 'completed',
               weight_kg: r2(e.base + 10),
               reps,
+              ...noTime,
               performed_at: iso(activeStart + (ei * 3 + si + 1) * 3 * MIN),
             }
-          : { id: setId++, set_number: si + 1, status: 'planned', weight_kg: null, reps: null, performed_at: null },
+          : { id: setId++, set_number: si + 1, status: 'planned', weight_kg: null, reps: null, ...noTime, performed_at: null },
       );
     });
     wex.push(we);
+  });
+  // A cool-down run at the end of the open workout, not started yet.
+  wex.push({
+    id: weid++,
+    session_id: activeId,
+    position: exercises.length + 1,
+    planned_sets: 1,
+    status: 'pending',
+    notes: null,
+    exercise: exerciseRef(run),
+    sets: [{ id: setId++, set_number: 1, status: 'planned', weight_kg: null, reps: null, ...noTime, performed_at: null }],
   });
 
   // Body weight: a reading every 2–3 days, drifting down with noise.
@@ -221,7 +288,7 @@ export function createState(now) {
   weights.push({ id: wid, measured_at: iso(now - 5 * DAY), weight_kg: 90, notes: null, is_demo: true });
 
   const settings = { id: true, timezone: 'Asia/Dubai', time_format: '24h', max_session_minutes: 180, inactivity_timeout_minutes: 60, max_pause_minutes: 30 };
-  return { exercises, plans, sessions, wex, weights, settings, activeId, setId: () => setId++ };
+  return { exercises: [...exercises, run, plank], plans, sessions, wex, weights, settings, activeId, setId: () => setId++ };
 }
 
 function exerciseStatus(sets) {
@@ -242,9 +309,9 @@ function views(state, now) {
     const done = sets.filter((x) => x.status === 'completed');
     for (const x of sets) {
       const e = byId.get(x.we.exercise.id);
-      const vol = x.status === 'completed' && !e.is_bodyweight ? r2(x.weight_kg * x.reps) : null;
+      const vol = x.status === 'completed' && e.kind === 'strength' && !e.is_bodyweight ? r2(x.weight_kg * x.reps) : null;
       const e1 =
-        x.status !== 'completed' || e.is_bodyweight || x.weight_kg <= 0 || x.reps > 12
+        x.status !== 'completed' || e.kind !== 'strength' || e.is_bodyweight || x.weight_kg <= 0 || x.reps > 12
           ? null
           : x.reps === 1
             ? x.weight_kg
@@ -263,16 +330,21 @@ function views(state, now) {
         primary_muscle: e.primary_muscle,
         equipment: e.equipment,
         is_bodyweight: e.is_bodyweight,
+        exercise_kind: e.kind,
         exercise_position: x.we.position,
         exercise_status: x.we.status,
         set_number: x.set_number,
         status: x.status,
         weight_kg: x.weight_kg,
         reps: x.reps,
+        duration_seconds: x.duration_seconds,
+        distance_km: x.distance_km,
         performed_at: x.performed_at,
         notes: null,
         volume_kg: vol,
         estimated_1rm_kg: e1,
+        speed_kmh:
+          x.status === 'completed' && x.duration_seconds > 0 && x.distance_km > 0 ? Math.round(((x.distance_km * 3600) / x.duration_seconds) * 10) / 10 : null,
         is_demo: s.is_demo,
       });
     }
@@ -322,8 +394,10 @@ function views(state, now) {
       completed_sets: done.length,
       skipped_sets: sets.filter((x) => x.status === 'skipped').length,
       remaining_sets: sets.filter((x) => x.status === 'planned').length,
-      total_reps: done.reduce((t, x) => t + x.reps, 0),
-      volume_kg: r2(done.filter((x) => !x.we.exercise.is_bodyweight).reduce((t, x) => t + x.weight_kg * x.reps, 0)),
+      total_reps: done.reduce((t, x) => t + (x.reps ?? 0), 0),
+      volume_kg: r2(done.filter((x) => x.we.exercise.kind === 'strength' && !x.we.exercise.is_bodyweight).reduce((t, x) => t + x.weight_kg * x.reps, 0)),
+      timed_seconds: done.reduce((t, x) => t + (x.duration_seconds ?? 0), 0),
+      distance_km: Math.round(done.reduce((t, x) => t + (x.distance_km ?? 0), 0) * 1000) / 1000,
     };
   });
   const real = overview.filter((o) => !o.is_demo);
@@ -356,6 +430,7 @@ function views(state, now) {
       notes: null,
       is_active: true,
       is_bodyweight: e.is_bodyweight,
+      kind: e.kind,
       created_at: iso(now - 100 * DAY),
       plan_count: state.plans.filter((p) => p.items.some((i) => i.exercise_id === e.id)).length,
       history_count: new Set(logs.map((l) => l.session_id)).size,
@@ -374,6 +449,7 @@ function views(state, now) {
     notes: null,
     is_active: false,
     is_bodyweight: false,
+    kind: 'strength',
     created_at: iso(now - 90 * DAY),
     plan_count: 0,
     history_count: 0,
@@ -505,7 +581,8 @@ export async function installMock(context, { project, now = Date.now(), state = 
         if (!x) continue;
         Object.assign(x, patch);
         if (patch.status === 'completed') x.performed_at = new Date(t).toISOString();
-        if (patch.status === 'planned' || patch.status === 'skipped') Object.assign(x, { weight_kg: null, reps: null, performed_at: null });
+        if (patch.status === 'planned' || patch.status === 'skipped')
+          Object.assign(x, { weight_kg: null, reps: null, duration_seconds: null, distance_km: null, performed_at: null });
         const s = state.sessions.find((y) => y.id === we.session_id);
         s.last_activity_at = new Date(t).toISOString();
       }

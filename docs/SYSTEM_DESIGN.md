@@ -42,12 +42,12 @@ including a modified one.
 
 | Table | Holds | Notes |
 |---|---|---|
-| `exercises` | The exercise library | `is_bodyweight` (no volume, no 1RM), `is_active` (archived when false). |
+| `exercises` | The exercise library | `kind`: strength (weight × reps), timed (a hold, time only) or cardio (time, optional distance); fixed once the exercise is in a workout. `is_bodyweight` (strength only: no volume, no 1RM), `is_active` (archived when false). |
 | `workout_plans` | Plans | `is_active` for archiving. Cannot be deleted once a workout references it. |
 | `workout_plan_exercises` | Ordered exercises in a plan | `position`, `planned_sets` 1–20. Saved atomically by `save_workout_plan`. |
 | `workout_sessions` | Workouts | `status`, server-owned timestamps, `title` snapshot (renaming a plan never rewrites history), `is_demo`, `expiry_reason`. |
 | `workout_exercises` | Exercises inside a workout | `status` is derived from its sets by a trigger. |
-| `workout_sets` | Sets | `status` planned / completed / skipped; weight 0–1000 kg (2 decimals) and reps 1–1000 when completed. |
+| `workout_sets` | Sets | `status` planned / completed / skipped. A completed set records its exercise's measure: weight 0–1000 kg (2 decimals) and reps 1–1000, or a time of 1 s to 24 h (`duration_seconds`) and, for cardio, an optional distance up to 1,000 km (`distance_km`). Never both. |
 | `body_weight` | Readings | 20–400 kg, two decimals, never in the future, `is_demo`. |
 | `tracker_settings` | One row | Time zone, time limits (180 / 60 / 30 minutes), `time_format` (12h / 24h). |
 | `private.app_owner` | One row | The only auth user allowed in. Not reachable through the API. |
@@ -56,9 +56,9 @@ Read models (views, `security_invoker`, so RLS applies exactly as on the tables)
 
 | View | One row per | Used by |
 |---|---|---|
-| `workout_session_overview` | workout | Today, History, workout header: active time, deadline and reason, set counts, reps, volume, `server_now`. |
-| `workout_set_log` | set | Progress, workout detail: date in the tracker's time zone, volume, estimated 1RM, demo flag. |
-| `exercise_catalog` | exercise | Exercise library: plan and history usage, last performed. |
+| `workout_session_overview` | workout | Today, History, workout header: active time, deadline and reason, set counts, reps, volume, time and distance of timed and cardio sets, `server_now`. |
+| `workout_set_log` | set | Progress, workout detail: date in the tracker's time zone, exercise kind, volume, estimated 1RM, speed, demo flag. |
+| `exercise_catalog` | exercise | Exercise library: kind, plan and history usage, last performed. |
 | `workout_plan_overview` | plan | Plans: exercise and set counts, workouts started, `has_history`. |
 
 The schema itself is defined only by the files in `supabase/migrations` ([MIGRATIONS.md](MIGRATIONS.md)).
@@ -86,9 +86,10 @@ The schema itself is defined only by the files in `supabase/migrations` ([MIGRAT
 - **Start.** Only through `start_workout_from_plan(plan_id)` or `start_empty_workout(title)`, and only when no
   workout is open. The start time is the server's `now()`; back-dating is impossible. A plan start creates the
   workout's exercises and their planned sets.
-- **Record.** The app updates `workout_sets` directly (status, weight, reps). Triggers accept the write only while
-  the workout is `in_progress` and not past its deadline, stamp `performed_at` on completion, clear it otherwise, and
-  derive the exercise's status. Exercises are added with `add_exercise_to_workout`.
+- **Record.** The app updates `workout_sets` directly (status, and weight and reps or time and distance). Triggers
+  accept the write only while the workout is `in_progress` and not past its deadline, and only with the measure the
+  exercise's kind records (`workout_sets_measure_guard`); they stamp `performed_at` on completion, clear it otherwise,
+  and derive the exercise's status. Exercises are added with `add_exercise_to_workout`.
 - **Remove.** Planned sets, and exercises with no completed set, can be deleted during the workout. Completed sets
   cannot be deleted. The app only offers removing the last planned set, so set numbers stay contiguous.
 - **Pause and resume.** While paused, every write to the workout's sets and exercises is rejected.
@@ -149,8 +150,11 @@ Active time is wall-clock time minus pauses. The app shows a live clock by apply
 | Number | Rule |
 |---|---|
 | Sets done | Sets with status `completed`. Skipped sets are counted separately; planned sets never count. |
-| Volume | weight × reps of completed sets of loaded exercises. Bodyweight exercises add no volume. |
-| Estimated 1RM | Epley, `weight × (1 + reps / 30)`, for completed loaded sets of 1–12 reps with weight above 0; a 1-rep set is its own weight. |
+| Volume | weight × reps of completed sets of loaded strength exercises. Bodyweight, timed and cardio exercises add no volume. |
+| Estimated 1RM | Epley, `weight × (1 + reps / 30)`, for completed loaded sets of 1–12 reps with weight above 0; a 1-rep set is its own weight. Sets of more reps get none, so the best estimate can come from a lighter set than the heaviest; Progress names the set it came from (UI-21). |
+| Time and distance | The sum of `duration_seconds` and of `distance_km` over completed timed and cardio sets ("Timed and cardio" on the screens). |
+| Speed | distance ÷ time, in km/h to one decimal, for completed sets with a distance. |
+| Trend | A line per workout, drawn once an exercise has two workouts in the range; with one, Progress says there is no trend yet (UI-22). |
 | Workouts counted | Completed and expired ("ended by a time limit") by default; "Completed only" is a filter. Cancelled and open workouts never count. |
 | Personal records | Computed within the active filters (dates, plan, workouts counted). |
 | Dates | The session's start in the tracker's time zone. |
@@ -171,6 +175,9 @@ data are separate datasets that are never combined. The demo switch is stored pe
 | Expired workouts count by default | Running out of time is common; the sets were real. | The filter "Completed only" excludes them. |
 | Demo body weight is read-only in the UI | Sample data must stay sample data. | Edit and delete are offered for real readings only. |
 | Bodyweight exercises store added load only | "Weight" on a back extension means the plate you hold. | No volume, no 1RM; records use reps. |
+| An exercise has one kind, fixed once used | Old sets must always match their exercise: a run never gains reps, a curl never a distance. | To start logging an exercise another way, create a new exercise. |
+| Timed and cardio sets are rows like strength sets | The lifecycle, deadlines, skipping and "last time" work unchanged; only the measure differs. | Strength and timed numbers are reported side by side, never added together. |
+| Names and muscles are tidied when saved | One spelling per muscle keeps "Sets by muscle" in one row per group (UI-23). | The form shows what it will save; a muscle outside the 15 groups is kept as typed, tidied. |
 | Down scripts live in `supabase/rollbacks/` | They are reviewed, versioned and tested like migrations. | The `rollback` column of `supabase_migrations.schema_migrations` stays unused. |
 | Built-in PDF font (Helvetica) | No font download; small reports. | PDFs cover Western European text; other scripts print as "?". |
 | A strict Content Security Policy | Scripts, styles, fonts and images only from the app itself; requests only to the app and its Supabase project. An injected script cannot run or send data elsewhere. | The policy lives in `vercel.json` and names the Supabase address; the browser check runs every page under it (ENG-04). |

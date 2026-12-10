@@ -32,7 +32,7 @@ lib/          plain functions: analytics, dates, formatting, validation, scales,
 
 Rules, enforced by ESLint (`eslint.config.js`), so a wrong import fails `npm run lint`:
 
-- `lib/` has no React and no data access. It may import types from `@/data/types`. `lib/supabase.ts` (the client),
+- `lib/` has no React and no data access. It may import types, not values, from `@/data/types`. `lib/supabase.ts` (the client),
   `lib/pdf.ts` (which draws a document) and `lib/toast.ts` (the message store) are its only side-effecting modules.
   Everything else is unit-tested directly.
 - Only `data/` and `auth/` import the Supabase client. Pages and components call hooks such as `useSessions()`,
@@ -50,8 +50,8 @@ Conventions:
 - Prettier formats every source file (`npm run format`; `npm run check` fails on unformatted code). Markdown is
   wrapped by hand at 120 columns.
 - A source file stops at 450 lines of code (lint rule `max-lines`). Split a large screen by section, as
-  `pages/workout/` (live workout, exercise block, set editor) and `pages/progress/` (page, exercise trend, records,
-  PDF) do.
+  `pages/workout/` (live workout, exercise block, set editor) and `pages/progress/` (page, exercise trend and what
+  it shows for each kind of exercise, records, PDF) do.
 
 ## Data flow
 
@@ -95,7 +95,8 @@ notice (expired or cancelled), or a redirect to the history detail (completed).
   without a reload.
 - **Sets.** `ExerciseBlock` shows done, skipped, current and to-do sets, each in its own style and with text, not
   colour alone. The current set is pre-filled from the previous set or the last workout (`lib/setInput.ts` parses and
-  validates). Nothing is saved until Done is tapped.
+  validates). `SetInputs` asks for what the exercise's kind records: weight and reps, a time, or a time and a
+  distance. Nothing is saved until Done is tapped.
 - **Locking.** While paused, every input and action in the blocks is disabled; the database would refuse the write
   anyway.
 
@@ -103,8 +104,10 @@ notice (expired or cancelled), or a redirect to the history detail (completed).
 
 `data/analytics.ts` loads `workout_set_log` and `workout_session_overview` for the chosen dataset (real or demo,
 never both). `lib/analytics.ts` holds pure functions: period buckets (weeks start on Monday, in the tracker's time
-zone), totals, breakdowns by muscle, exercise or plan, per-exercise history and records. `lib/range.ts` resolves date
-range presets and custom ranges.
+zone), totals, breakdowns by muscle, exercise or plan, per-exercise history and records (weight and reps for
+strength, time, distance and speed for timed and cardio). `pages/progress/exerciseView.ts` decides, by the kind of
+exercise, the chart, the columns and the records Progress shows, and its PDF prints the same. `lib/range.ts` resolves
+date range presets and custom ranges.
 
 Charts (`components/charts`) are SVG: `ColumnChart` (periods), `LineChart` (time series), `BarList` (ranked
 breakdowns). Every chart sits in a `ChartFrame` with a "Show table" switch that renders the same data in a
@@ -112,7 +115,7 @@ breakdowns). Every chart sits in a `ChartFrame` with a "Show table" switch that 
 
 `lib/pdf.ts` builds a report (title, filters line, facts, bar chart, tables, notes, page numbers). jsPDF is imported
 dynamically, so it is downloaded only when someone exports. Each screen fills the report with the numbers it shows:
-History in `HistoryPage.tsx`, Progress in `pages/progress/progressReport.ts`.
+History in `HistoryPage.tsx`, a workout in `SessionDetailPage.tsx`, Progress in `pages/progress/progressReport.ts`.
 
 ## Routing
 
@@ -125,7 +128,10 @@ reload when a deployment replaced the chunk the browser asked for (the browser c
 - `lib/dates.ts`: calendar dates (`ISODate`) in the tracker's time zone, converting local date-times to instants,
   week starts.
 - `lib/format.ts`: `createFormatters({ timeZone, hour12 })` returns date and time formatters for the chosen clock;
-  numbers and kilograms use `en-US` grouping (`1,234.5`).
+  numbers and kilograms use `en-US` grouping (`1,234.5`). `formatSetValues` writes a set of any kind ("80 kg × 5",
+  "1:30", "5 km in 30:00").
+- `lib/exerciseText.ts`: exercise names and muscle groups as they are saved (UI-23).
+- `lib/labels.ts`: words for statuses and exercise kinds, and the list of kinds.
 
 ## Testing hooks
 

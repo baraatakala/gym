@@ -3,9 +3,10 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { ChevronLeft, FileDown, Pencil, Trash2 } from 'lucide-react';
 import { useDeleteSession, useSession, useSessionLog, useUpdateSessionDetails, type LoggedSet } from '@/data/workouts';
 import { useFormatters } from '@/data/settings';
-import type { SessionSummary } from '@/data/types';
-import { formatDuration, formatKg, formatNumber, formatSet } from '@/lib/format';
-import { sessionStatusLabel } from '@/lib/labels';
+import type { ExerciseKind, SessionSummary } from '@/data/types';
+import { formatClock, formatDistance, formatDuration, formatKg, formatNumber, formatSetValues, formatSpeed } from '@/lib/format';
+import { cx } from '@/lib/cx';
+import { EXERCISE_KIND, sessionStatusLabel } from '@/lib/labels';
 import { createReport, pdfFileName } from '@/lib/pdf';
 import { errorMessage } from '@/lib/errors';
 import { useMinuteNow } from '@/hooks/useNow';
@@ -29,6 +30,7 @@ interface ExerciseGroup {
   muscle: string;
   equipment: string | null;
   isBodyweight: boolean;
+  kind: ExerciseKind;
   status: string;
   sets: LoggedSet[];
 }
@@ -42,6 +44,7 @@ function groupByExercise(log: readonly LoggedSet[]): ExerciseGroup[] {
       muscle: s.muscle,
       equipment: s.equipment,
       isBodyweight: s.isBodyweight,
+      kind: s.kind,
       status: s.exerciseStatus,
       sets: [],
     };
@@ -52,6 +55,66 @@ function groupByExercise(log: readonly LoggedSet[]): ExerciseGroup[] {
 }
 
 const SET_STATUS_TEXT = { completed: 'Done', skipped: 'Skipped', planned: 'Not done' } as const;
+
+const blank = (value: number | null, text: (v: number) => string | number) => (value !== null ? text(value) : '');
+
+/** The PDF table of one exercise: the columns its kind records. "Done at" is the time of day. */
+function pdfTable(ex: ExerciseGroup, time: (iso: string) => string): { head: string[]; rows: (string | number)[][]; numeric: number[] } {
+  const done = (s: LoggedSet) => (s.status === 'completed' ? s : null);
+  const at = (s: LoggedSet) => (s.performedAt ? time(s.performedAt) : '');
+  if (ex.kind === 'strength') {
+    return {
+      head: ['Set', 'Status', 'Weight (kg)', 'Reps', 'Volume (kg)', 'Est. 1RM (kg)', 'Done at'],
+      rows: ex.sets.map((s) => [
+        s.setNumber,
+        SET_STATUS_TEXT[s.status],
+        blank(done(s)?.weightKg ?? null, (v) => formatNumber(v, 2)),
+        blank(done(s)?.reps ?? null, (v) => v),
+        blank(s.volumeKg, (v) => formatNumber(v, 1)),
+        blank(s.e1rmKg, (v) => formatNumber(v, 1)),
+        at(s),
+      ]),
+      numeric: [2, 3, 4, 5, 6],
+    };
+  }
+  const cardio = ex.kind === 'cardio';
+  return {
+    head: ['Set', 'Status', 'Time', ...(cardio ? ['Distance (km)', 'Speed (km/h)'] : []), 'Done at'],
+    rows: ex.sets.map((s) => [
+      s.setNumber,
+      SET_STATUS_TEXT[s.status],
+      blank(done(s)?.durationSeconds ?? null, formatClock),
+      ...(cardio ? [blank(done(s)?.distanceKm ?? null, (v) => formatNumber(v, 3)), blank(s.speedKmh, (v) => formatNumber(v, 1))] : []),
+      at(s),
+    ]),
+    numeric: cardio ? [2, 3, 4, 5] : [2, 3],
+  };
+}
+
+/** The headline numbers, on the page and in its PDF. Reps and volume are left out of a workout of only timed and cardio sets. */
+function sessionFacts(session: SessionSummary): { label: string; value: string; note?: string }[] {
+  const facts = [
+    { label: 'Active time', value: formatDuration(session.activeSeconds) },
+    { label: 'Sets done', value: formatNumber(session.completedSets, 0), note: session.skippedSets ? `${session.skippedSets} skipped` : undefined },
+  ];
+  if (session.totalReps > 0 || session.timedSeconds === 0) {
+    facts.push({ label: 'Reps', value: formatNumber(session.totalReps, 0) }, { label: 'Volume', value: formatKg(session.volumeKg, 0) });
+  }
+  if (session.timedSeconds > 0) facts.push({ label: 'Timed and cardio', value: formatDuration(session.timedSeconds) });
+  if (session.distanceKm > 0) facts.push({ label: 'Distance', value: formatDistance(session.distanceKm) });
+  return facts;
+}
+
+/** The small print under the sets: what the derived numbers mean, for the kinds shown. */
+function footnote(exercises: ExerciseGroup[]): string {
+  return [
+    exercises.some((e) => e.kind === 'strength') &&
+      'Est. 1RM is an estimate (Epley formula) for loaded sets of 1 to 12 reps. Bodyweight exercises add no volume.',
+    exercises.some((e) => e.kind === 'cardio') && 'Speed is the distance divided by the time.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 
 function SessionDetail({ id }: { id: number }) {
   const session = useSession(id);
@@ -82,6 +145,7 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
   const [notes, setNotes] = useState(session.notes ?? '');
   const [exporting, setExporting] = useState(false);
   const exercises = groupByExercise(log);
+  const facts = sessionFacts(session);
 
   async function exportPdf() {
     setExporting(true);
@@ -92,30 +156,14 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
         generatedAt: fmt.dateTime(now),
         demo: session.isDemo,
       });
-      report.facts([
-        ['Active time', formatDuration(session.activeSeconds)],
-        ['Sets done', formatNumber(session.completedSets, 0)],
-        ['Reps', formatNumber(session.totalReps, 0)],
-        ['Volume', formatKg(session.volumeKg, 0)],
-      ]);
+      report.facts(facts.map((f) => [f.label, f.value]));
       if (session.notes) report.paragraph(`Notes: ${session.notes}`);
       for (const ex of exercises) {
         report.heading(ex.name);
-        report.table(
-          ['Set', 'Status', 'Weight (kg)', 'Reps', 'Volume (kg)', 'Est. 1RM (kg)', 'Time'],
-          ex.sets.map((s) => [
-            s.setNumber,
-            SET_STATUS_TEXT[s.status],
-            s.status === 'completed' && s.weightKg !== null ? formatNumber(s.weightKg, 2) : '',
-            s.status === 'completed' && s.reps !== null ? s.reps : '',
-            s.volumeKg !== null ? formatNumber(s.volumeKg, 1) : '',
-            s.e1rmKg !== null ? formatNumber(s.e1rmKg, 1) : '',
-            s.performedAt ? fmt.time(s.performedAt) : '',
-          ]),
-          { numeric: [2, 3, 4, 5, 6] },
-        );
+        const table = pdfTable(ex, fmt.time);
+        report.table(table.head, table.rows, { numeric: table.numeric });
       }
-      report.paragraph('Estimated 1RM uses the Epley formula for loaded sets of 1 to 12 reps. Bodyweight exercises add no volume and have no 1RM estimate.');
+      if (exercises.length > 0) report.paragraph(footnote(exercises));
       report.save(pdfFileName('workout', session.startedOn));
     } catch (error) {
       toast.error(errorMessage(error));
@@ -156,10 +204,9 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
       </header>
 
       <dl className="mb-8 grid grid-cols-2 gap-x-6 gap-y-4 border-y border-line py-5 sm:grid-cols-4">
-        <Fact label="Active time" value={formatDuration(session.activeSeconds)} />
-        <Fact label="Sets done" value={formatNumber(session.completedSets, 0)} note={session.skippedSets ? `${session.skippedSets} skipped` : undefined} />
-        <Fact label="Reps" value={formatNumber(session.totalReps, 0)} />
-        <Fact label="Volume" value={formatKg(session.volumeKg, 0)} />
+        {facts.map((f) => (
+          <Fact key={f.label} {...f} />
+        ))}
       </dl>
 
       {session.status === 'expired' && (
@@ -188,57 +235,16 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
                 <h2 id={`ex-${ex.workoutExerciseId}`} className="text-[20px] font-bold [font-stretch:82%]">
                   {ex.name}
                 </h2>
-                <p className="text-[14px] text-ink-2">{[ex.muscle, ex.equipment, ex.isBodyweight ? 'bodyweight' : null].filter(Boolean).join(', ')}</p>
+                <p className="text-[14px] text-ink-2">
+                  {[ex.kind !== 'strength' ? EXERCISE_KIND[ex.kind].label : null, ex.muscle, ex.equipment, ex.isBodyweight ? 'bodyweight' : null]
+                    .filter(Boolean)
+                    .join(', ')}
+                </p>
               </div>
-              {/* On phones the estimate and time move under the result instead of needing a sideways scroll. */}
-              <table className="w-full border-collapse text-left text-[15px]">
-                <thead>
-                  <tr className="border-b border-line-strong text-[13px] text-ink-2">
-                    <th scope="col" className="w-12 py-2 pr-3 font-semibold">
-                      Set
-                    </th>
-                    <th scope="col" className="py-2 pr-3 font-semibold">
-                      Result
-                    </th>
-                    <th scope="col" className="py-2 pr-3 text-right font-semibold sm:pr-3">
-                      Volume
-                    </th>
-                    <th scope="col" className="hidden py-2 pr-3 text-right font-semibold sm:table-cell">
-                      Est. 1RM
-                    </th>
-                    <th scope="col" className="hidden py-2 text-right font-semibold sm:table-cell">
-                      Time
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ex.sets.map((s) => (
-                    <tr key={s.setId} className="border-b border-line">
-                      <td className="num py-2.5 pr-3 align-top text-[17px]">{s.setNumber}</td>
-                      <td className="py-2.5 pr-3">
-                        {s.status === 'completed' && s.weightKg !== null && s.reps !== null ? (
-                          <span className="num text-[18px]">{formatSet(s.weightKg, s.reps, ex.isBodyweight)}</span>
-                        ) : (
-                          <span className="text-ink-2">{SET_STATUS_TEXT[s.status]}</span>
-                        )}
-                        {(s.e1rmKg !== null || s.performedAt) && (
-                          <span className="block text-[13px] text-ink-2 sm:hidden">
-                            {[s.e1rmKg !== null ? `Est. 1RM ${formatKg(s.e1rmKg, 1)}` : null, s.performedAt ? fmt.time(s.performedAt) : null]
-                              .filter(Boolean)
-                              .join(', ')}
-                          </span>
-                        )}
-                      </td>
-                      <td className="num py-2.5 text-right align-top sm:pr-3">{s.volumeKg !== null ? formatKg(s.volumeKg, 1) : <Dash />}</td>
-                      <td className="num hidden py-2.5 pr-3 text-right align-top sm:table-cell">{s.e1rmKg !== null ? formatKg(s.e1rmKg, 1) : <Dash />}</td>
-                      <td className="num hidden py-2.5 text-right align-top text-ink-2 sm:table-cell">{s.performedAt ? fmt.time(s.performedAt) : <Dash />}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <SetTable exercise={ex} time={fmt.time} />
             </section>
           ))}
-          <p className="text-[13px] text-ink-2">Est. 1RM is an estimate (Epley formula) for loaded sets of 1 to 12 reps. Bodyweight exercises add no volume.</p>
+          <p className="text-[13px] text-ink-2">{footnote(exercises)}</p>
         </div>
       )}
 
@@ -302,6 +308,73 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
         tone="danger"
       />
     </div>
+  );
+}
+
+interface ScreenColumn {
+  header: string;
+  text: (s: LoggedSet) => string | null;
+  /** Shown on phones too; the others move under the result there, instead of needing a sideways scroll. */
+  phone: boolean;
+}
+
+/** The columns after the result, by the kind of exercise. */
+const SCREEN_COLUMNS: Record<ExerciseKind, ScreenColumn[]> = {
+  strength: [
+    { header: 'Volume', text: (s) => (s.volumeKg !== null ? formatKg(s.volumeKg, 1) : null), phone: true },
+    { header: 'Est. 1RM', text: (s) => (s.e1rmKg !== null ? formatKg(s.e1rmKg, 1) : null), phone: false },
+  ],
+  timed: [],
+  cardio: [{ header: 'Speed', text: (s) => (s.speedKmh !== null ? formatSpeed(s.speedKmh) : null), phone: true }],
+};
+
+function SetTable({ exercise: ex, time }: { exercise: ExerciseGroup; time: (iso: string) => string }) {
+  const columns = SCREEN_COLUMNS[ex.kind];
+  return (
+    <table className="w-full border-collapse text-left text-[15px]">
+      <thead>
+        <tr className="border-b border-line-strong text-[13px] text-ink-2">
+          <th scope="col" className="w-12 py-2 pr-3 font-semibold">
+            Set
+          </th>
+          <th scope="col" className="py-2 pr-3 font-semibold">
+            Result
+          </th>
+          {columns.map((c) => (
+            <th key={c.header} scope="col" className={cx('py-2 pr-3 text-right font-semibold', !c.phone && 'hidden sm:table-cell')}>
+              {c.header}
+            </th>
+          ))}
+          <th scope="col" className="hidden py-2 text-right font-semibold sm:table-cell">
+            Done at
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {ex.sets.map((s) => {
+          const below = [...columns.filter((c) => !c.phone && c.text(s)).map((c) => `${c.header} ${c.text(s)}`), s.performedAt ? time(s.performedAt) : null];
+          return (
+            <tr key={s.setId} className="border-b border-line">
+              <td className="num py-2.5 pr-3 align-top text-[17px]">{s.setNumber}</td>
+              <td className="py-2.5 pr-3">
+                {s.status === 'completed' ? (
+                  <span className="num text-[18px]">{formatSetValues(s, ex.kind, ex.isBodyweight)}</span>
+                ) : (
+                  <span className="text-ink-2">{SET_STATUS_TEXT[s.status]}</span>
+                )}
+                {below.some(Boolean) && <span className="block text-[13px] text-ink-2 sm:hidden">{below.filter(Boolean).join(', ')}</span>}
+              </td>
+              {columns.map((c) => (
+                <td key={c.header} className={cx('num py-2.5 pr-3 text-right align-top', !c.phone && 'hidden sm:table-cell')}>
+                  {c.text(s) ?? <Dash />}
+                </td>
+              ))}
+              <td className="num hidden py-2.5 text-right align-top text-ink-2 sm:table-cell">{s.performedAt ? time(s.performedAt) : <Dash />}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 

@@ -1,0 +1,5 @@
+-- =============================================================================
+-- ROLLBACK of 20261210104833_adjust_leg_workout_set_times_29
+-- A production data correction (ENG-06). It is not undone by script: it changed
+-- no schema, and the values it replaced are not kept anywhere else. Runs no SQL.
+-- =============================================================================

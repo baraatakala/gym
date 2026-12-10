@@ -1,3 +1,4 @@
+import type { ExerciseKind, SetValues } from '@/data/types';
 import { addDays, dateInZone, type ISODate } from './dates';
 
 export interface TimePrefs {
@@ -102,4 +103,20 @@ export const plural = (count: number, one: string, many = `${one}s`) => `${forma
 export function formatSet(weightKg: number, reps: number, isBodyweight: boolean): string {
   if (isBodyweight) return weightKg > 0 ? `+${formatNumber(weightKg, 2)} kg × ${reps}` : `${reps} reps`;
   return `${formatNumber(weightKg, 2)} kg × ${reps}`;
+}
+
+/** "5 km", "2.5 km", "0.75 km" */
+export const formatDistance = (km: number) => `${formatNumber(km, 2)} km`;
+
+/** "10.4 km/h" */
+export const formatSpeed = (kmh: number) => `${formatNumber(kmh, 1)} km/h`;
+
+/** A timed or cardio set: "1:30", "5 km in 30:00". */
+export const formatTimed = (durationSeconds: number, distanceKm: number | null) =>
+  distanceKm !== null ? `${formatDistance(distanceKm)} in ${formatClock(durationSeconds)}` : formatClock(durationSeconds);
+
+/** Any set, by its exercise's kind: "40 kg × 10", "12 reps", "1:30", "5 km in 30:00". */
+export function formatSetValues(values: SetValues, kind: ExerciseKind, isBodyweight: boolean): string {
+  if (kind === 'strength') return formatSet(values.weightKg ?? 0, values.reps ?? 0, isBodyweight);
+  return formatTimed(values.durationSeconds ?? 0, values.distanceKm);
 }

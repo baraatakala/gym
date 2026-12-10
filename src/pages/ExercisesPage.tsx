@@ -2,13 +2,15 @@ import { useId, useMemo, useState, type FormEvent } from 'react';
 import { Ellipsis, Plus, Search } from 'lucide-react';
 import { useDeleteExercise, useExercises, useSaveExercise, useSetExerciseActive } from '@/data/exercises';
 import { useFormatters } from '@/data/settings';
-import type { CatalogExercise } from '@/data/types';
+import type { CatalogExercise, ExerciseKind } from '@/data/types';
+import { canonicalMuscle, MUSCLE_GROUPS, tidyExerciseName } from '@/lib/exerciseText';
 import { plural } from '@/lib/format';
+import { EXERCISE_KIND, EXERCISE_KINDS } from '@/lib/labels';
 import { cx } from '@/lib/cx';
 import { Button, IconButton } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState, Spinner } from '@/components/ui/feedback';
-import { Checkbox, controlClass, SelectField, TextAreaField, TextField } from '@/components/ui/fields';
+import { Checkbox, controlClass, Segmented, SelectField, TextAreaField, TextField } from '@/components/ui/fields';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Badge } from '@/components/ui/Badge';
 import { toast } from '@/lib/toast';
@@ -117,6 +119,7 @@ function ExerciseRow({ exercise, onEdit }: { exercise: CatalogExercise; onEdit: 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-[17px] font-semibold">{exercise.name}</p>
+          {exercise.kind !== 'strength' && <Badge>{EXERCISE_KIND[exercise.kind].label}</Badge>}
           {exercise.isBodyweight && <Badge>Bodyweight</Badge>}
           {!exercise.isActive && <Badge tone="outline">Archived</Badge>}
         </div>
@@ -189,14 +192,22 @@ function ExerciseDialog({ exercise, muscles, onClose }: { exercise: CatalogExerc
   const [equipment, setEquipment] = useState(exercise?.equipment ?? '');
   const [notes, setNotes] = useState(exercise?.notes ?? '');
   const [isBodyweight, setIsBodyweight] = useState(exercise?.isBodyweight ?? false);
+  const [kind, setKind] = useState<ExerciseKind>(exercise?.kind ?? 'strength');
   const [submitted, setSubmitted] = useState(false);
+  // Its sets in past workouts were recorded for this kind (the database refuses a change).
+  const kindLocked = (exercise?.historyCount ?? 0) > 0;
+  // Saved tidied (UI-23): show what will be saved when it differs from what was typed.
+  const tidyName = tidyExerciseName(name);
+  const tidyMuscle = canonicalMuscle(primaryMuscle);
+  const savedAs = (typed: string, saved: string) => (saved && saved !== typed.trim() ? `Saved as “${saved}”.` : undefined);
+  const suggestions = [...new Map([...MUSCLE_GROUPS, ...muscles].map((m) => [m.toLowerCase(), m])).values()];
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
     setSubmitted(true);
-    if (!name.trim() || !primaryMuscle.trim()) return;
+    if (!tidyName || !tidyMuscle) return;
     save.mutate(
-      { id: exercise?.id ?? null, name, primaryMuscle, equipment, notes, isBodyweight },
+      { id: exercise?.id ?? null, name, primaryMuscle, equipment, notes, isBodyweight, kind },
       {
         onSuccess: () => {
           toast.success(exercise ? 'Exercise saved.' : 'Exercise added.');
@@ -226,29 +237,50 @@ function ExerciseDialog({ exercise, muscles, onClose }: { exercise: CatalogExerc
           value={name}
           maxLength={80}
           onChange={(e) => setName(e.target.value)}
-          error={submitted && !name.trim() ? 'Give the exercise a name.' : null}
+          error={submitted && !tidyName ? 'Give the exercise a name.' : null}
+          hint={savedAs(name, tidyName)}
         />
+        {kindLocked ? (
+          <p className="text-[15px]">
+            <span className="font-semibold">Type: {EXERCISE_KIND[kind].label}.</span>{' '}
+            <span className="text-ink-2">It can’t change: past workouts recorded this exercise that way.</span>
+          </p>
+        ) : (
+          <div>
+            <Segmented
+              label="Type"
+              showLabel
+              value={kind}
+              options={EXERCISE_KINDS.map((k) => ({ value: k, label: EXERCISE_KIND[k].label }))}
+              onChange={setKind}
+            />
+            <p className="mt-1.5 text-[14px] text-ink-2">{EXERCISE_KIND[kind].hint}</p>
+          </div>
+        )}
         <TextField
-          label="Main muscle"
+          label="Main muscle group"
           list={listId}
           value={primaryMuscle}
           maxLength={60}
           onChange={(e) => setPrimaryMuscle(e.target.value)}
-          error={submitted && !primaryMuscle.trim() ? 'Enter the main muscle it trains.' : null}
+          error={submitted && !tidyMuscle ? 'Enter the main muscle group it trains.' : null}
+          hint={savedAs(primaryMuscle, tidyMuscle) ?? (kind === 'cardio' ? 'For cardio, Full body or Legs.' : undefined)}
         />
         <datalist id={listId}>
-          {muscles.map((m) => (
+          {suggestions.map((m) => (
             <option key={m} value={m} />
           ))}
         </datalist>
         <TextField label="Equipment (optional)" value={equipment} maxLength={80} onChange={(e) => setEquipment(e.target.value)} />
         <TextAreaField label="Notes (optional)" rows={2} value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} />
-        <Checkbox
-          label="Bodyweight exercise"
-          hint="The weight field records added load only. Bodyweight sets add no volume and get no 1RM estimate, in past workouts too."
-          checked={isBodyweight}
-          onChange={(e) => setIsBodyweight(e.target.checked)}
-        />
+        {kind === 'strength' && (
+          <Checkbox
+            label="Bodyweight exercise"
+            hint="The weight field records added load only. Bodyweight sets add no volume and get no 1RM estimate, in past workouts too."
+            checked={isBodyweight}
+            onChange={(e) => setIsBodyweight(e.target.checked)}
+          />
+        )}
         <button type="submit" className="hidden" />
       </form>
     </Dialog>

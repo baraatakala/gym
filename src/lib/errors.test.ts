@@ -34,6 +34,21 @@ describe('toAppError', () => {
     expect(errorMessage('plain text')).toBe('Plain text.');
   });
 
+  it('explains the timed and cardio rules', () => {
+    const check = (constraint: string) =>
+      errorMessage({ code: '23514', message: `new row for relation "workout_sets" violates check constraint "${constraint}"` });
+    expect(check('workout_sets_completed_complete')).toBe('Enter the weight and reps (or the time) before marking the set done.');
+    expect(check('workout_sets_duration_range')).toBe('The time must be between 1 second and 24 hours.');
+    expect(check('workout_sets_distance_range')).toBe('Distance must be more than 0 and at most 1,000 km.');
+    expect(check('workout_sets_one_measure')).toBe('A set records weight and reps, or a time and distance, not both.');
+    expect(check('exercises_bodyweight_strength_only')).toBe('Only a strength exercise can be a bodyweight exercise.');
+    // The triggers' own messages are sentences already.
+    expect(errorMessage({ code: 'P0001', message: 'A timed set records only a time' })).toBe('A timed set records only a time.');
+    expect(errorMessage({ code: 'P0001', message: "This exercise has been used in a workout, so its type can't change; create a new exercise instead" })).toBe(
+      'This exercise is in past workouts, so its type can’t change. Create a new exercise instead.',
+    );
+  });
+
   it('returns an AppError unchanged', () => {
     const original = new AppError('Already friendly.', { kind: 'auth' });
     expect(toAppError(original)).toBe(original);

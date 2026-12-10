@@ -27,7 +27,10 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['workout_sessions_workout_plan_id_fkey', 'This plan has workout history, so it can’t be deleted. Archive it instead.'],
   ['workout_plan_exercises_exercise_id_fkey', 'This exercise is part of a plan, so it can’t be deleted. Archive it instead.'],
   ['workout_exercises_exercise_id_fkey', 'This exercise has workout history, so it can’t be deleted. Archive it instead.'],
-  ['workout_sets_completed_complete', 'Enter the weight and reps before marking the set done.'],
+  ['workout_sets_completed_complete', 'Enter the weight and reps (or the time) before marking the set done.'],
+  ['workout_sets_duration_range', 'The time must be between 1 second and 24 hours.'],
+  ['workout_sets_distance_range', 'Distance must be more than 0 and at most 1,000 km.'],
+  ['workout_sets_one_measure', 'A set records weight and reps, or a time and distance, not both.'],
   ['workout_sets_weight_max', 'Weight must be 1,000 kg or less.'],
   ['workout_sets_weight_nonnegative', 'Weight can’t be negative.'],
   ['workout_sets_reps_max', 'Reps must be 1,000 or fewer.'],
@@ -38,6 +41,8 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['workout_sessions_title_not_blank', 'Give the workout a name.'],
   ['exercises_name_not_blank', 'Give the exercise a name.'],
   ['exercises_primary_muscle_not_blank', 'Enter the main muscle the exercise trains.'],
+  ['exercises_kind_valid', 'Choose strength, timed or cardio.'],
+  ['exercises_bodyweight_strength_only', 'Only a strength exercise can be a bodyweight exercise.'],
   ['workout_plans_name_not_blank', 'Give the plan a name.'],
   ['workout_plan_exercises_planned_sets_check', 'Planned sets must be between 1 and 20.'],
   ['workout_exercises_planned_sets_check', 'Planned sets must be between 1 and 20.'],
@@ -57,6 +62,9 @@ const REWORDED: Readonly<Record<string, string>> = {
   'Workout history cannot be edited after the session is paused or closed': 'Sets can only change while the workout is running.',
   'Body-weight measurement time cannot be in the future': 'The measurement time can’t be in the future.',
   'Set performance time cannot be in the future': 'A set’s time can’t be in the future.',
+  // The database's text, with a straight apostrophe.
+  "This exercise has been used in a workout, so its type can't change; create a new exercise instead":
+    'This exercise is in past workouts, so its type can’t change. Create a new exercise instead.',
 };
 
 const AUTH_MESSAGES: ReadonlyArray<readonly [RegExp, string]> = [

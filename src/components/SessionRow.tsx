@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { ChevronRight } from 'lucide-react';
 import type { SessionSummary } from '@/data/types';
 import { useFormatters } from '@/data/settings';
-import { formatDuration, formatKg, plural } from '@/lib/format';
+import { formatClock, formatDistance, formatDuration, formatKg, plural } from '@/lib/format';
 import { wallClock } from '@/lib/dates';
 import { DemoBadge, SessionStatusBadge } from './ui/Badge';
 
@@ -36,6 +36,11 @@ export function SessionRow({ session }: { session: SessionSummary }) {
             <span>{formatDuration(session.activeSeconds)}</span>
             <span>{plural(session.completedSets, 'set')} done</span>
             {session.volumeKg > 0 && <span>{formatKg(session.volumeKg, 0)}</span>}
+            {session.distanceKm > 0 ? (
+              <span>{formatDistance(session.distanceKm)}</span>
+            ) : (
+              session.timedSeconds > 0 && <span>{formatClock(session.timedSeconds)} timed</span>
+            )}
           </span>
         </span>
         <ChevronRight className="size-5 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden />

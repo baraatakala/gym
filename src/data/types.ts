@@ -6,6 +6,9 @@ export type SetStatus = 'planned' | 'completed' | 'skipped';
 /** Which limit ends an open workout first (private.workout_session_deadline). */
 export type ExpiryReason = 'pause' | 'inactivity' | 'max_duration' | 'midnight';
 
+/** What an exercise records: weight × reps, a hold's time, or cardio time and distance (exercises.kind). */
+export type ExerciseKind = 'strength' | 'timed' | 'cardio';
+
 export const OPEN_STATUSES: readonly SessionStatus[] = ['in_progress', 'paused'];
 export const isOpen = (status: SessionStatus) => status === 'in_progress' || status === 'paused';
 
@@ -46,14 +49,23 @@ export interface SessionSummary {
   remainingSets: number;
   totalReps: number;
   volumeKg: number;
+  /** Time of the completed timed and cardio sets, in seconds. */
+  timedSeconds: number;
+  distanceKm: number;
 }
 
-export interface WorkoutSet {
+/** What one set records. Strength: weight and reps. Timed: a time. Cardio: a time and maybe a distance. */
+export interface SetValues {
+  weightKg: number | null;
+  reps: number | null;
+  durationSeconds: number | null;
+  distanceKm: number | null;
+}
+
+export interface WorkoutSet extends SetValues {
   id: number;
   setNumber: number;
   status: SetStatus;
-  weightKg: number | null;
-  reps: number | null;
   performedAt: string | null;
 }
 
@@ -69,6 +81,7 @@ export interface WorkoutExercise {
     primaryMuscle: string;
     equipment: string | null;
     isBodyweight: boolean;
+    kind: ExerciseKind;
   };
   sets: WorkoutSet[];
 }
@@ -81,6 +94,7 @@ export interface CatalogExercise {
   notes: string | null;
   isActive: boolean;
   isBodyweight: boolean;
+  kind: ExerciseKind;
   planCount: number;
   historyCount: number;
   lastPerformedAt: string | null;
@@ -121,10 +135,8 @@ export interface BodyWeightEntry {
 }
 
 /** One completed set of an earlier workout, shown as a hint while logging the same exercise. */
-export interface PreviousSet {
+export interface PreviousSet extends SetValues {
   setNumber: number;
-  weightKg: number;
-  reps: number;
 }
 
 /** The completed sets of the latest earlier real workout with this exercise. */

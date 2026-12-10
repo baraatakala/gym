@@ -1,7 +1,7 @@
 /**
  * Progress analytics: pure functions over rows of the `workout_set_log` view.
  *
- * Every per-set number (volume, estimated 1RM) is computed by the database view;
+ * Every per-set number (volume, estimated 1RM, speed) is computed by the database view;
  * these functions only filter, group and add them up. Rules:
  *  - only COMPLETED sets count toward sets, reps, volume and records;
  *    skipped and planned sets never do (skipped sets are counted separately);
@@ -11,7 +11,10 @@
  *    (see data/analytics.ts), never mixed here.
  */
 import type { Views } from './supabase';
+import type { ExerciseKind } from '@/data/types';
 import { periodStart, periodsBetween, type DateRange, type Grain, type ISODate } from './dates';
+import { formatDistance, formatDuration } from './format';
+import { asExerciseKind } from './labels';
 
 export type SetStatus = 'planned' | 'completed' | 'skipped';
 
@@ -27,12 +30,16 @@ export interface SetRow {
   exerciseName: string;
   muscle: string;
   isBodyweight: boolean;
+  kind: ExerciseKind;
   setNumber: number;
   status: SetStatus;
   weightKg: number | null;
   reps: number | null;
+  durationSeconds: number | null;
+  distanceKm: number | null;
   volumeKg: number | null;
   e1rmKg: number | null;
+  speedKmh: number | null;
   isDemo: boolean;
 }
 
@@ -57,6 +64,10 @@ export type SetLogView = Pick<
   | 'volume_kg'
   | 'estimated_1rm_kg'
   | 'is_demo'
+  | 'exercise_kind'
+  | 'duration_seconds'
+  | 'distance_km'
+  | 'speed_kmh'
 >;
 
 const isStatus = (s: string | null): s is SetStatus => s === 'planned' || s === 'completed' || s === 'skipped';
@@ -86,12 +97,16 @@ export function toSetRow(r: SetLogView): SetRow | null {
     exerciseName: r.exercise_name ?? 'Exercise',
     muscle: r.primary_muscle ?? 'Other',
     isBodyweight: r.is_bodyweight ?? false,
+    kind: asExerciseKind(r.exercise_kind),
     setNumber: r.set_number,
     status: r.status,
     weightKg: r.weight_kg,
     reps: r.reps,
+    durationSeconds: r.duration_seconds,
+    distanceKm: r.distance_km,
     volumeKg: r.volume_kg,
     e1rmKg: r.estimated_1rm_kg,
+    speedKmh: r.speed_kmh,
     isDemo: r.is_demo ?? false,
   };
 }
@@ -112,6 +127,9 @@ export interface Summary {
   reps: number;
   /** Sum of the view's volume_kg (loaded exercises only). */
   volumeKg: number;
+  /** Time of completed timed and cardio sets, in seconds. */
+  timedSeconds: number;
+  distanceKm: number;
   exercises: number;
   trainingDays: number;
 }
@@ -124,6 +142,8 @@ export function summarize(rows: readonly SetRow[]): Summary {
     skippedSets: rows.filter((r) => r.status === 'skipped').length,
     reps: sum(done.map((r) => r.reps)),
     volumeKg: round(sum(done.map((r) => r.volumeKg))),
+    timedSeconds: sum(done.map((r) => r.durationSeconds)),
+    distanceKm: round(sum(done.map((r) => r.distanceKm)), 3),
     exercises: new Set(done.map((r) => r.exerciseId)).size,
     trainingDays: new Set(done.map((r) => r.sessionDate)).size,
   };
@@ -179,9 +199,15 @@ export interface ExerciseSession {
   repsAtTopWeight: number | null;
   maxReps: number;
   totalReps: number;
-  /** null for bodyweight exercises. */
+  /** null for bodyweight, timed and cardio exercises. */
   volumeKg: number | null;
   sets: number;
+  /** Timed and cardio: the longest set and the total time, in seconds; null for strength. */
+  longestSeconds: number | null;
+  totalSeconds: number | null;
+  /** Cardio: total distance and best speed; null when no set has a distance. */
+  distanceKm: number | null;
+  bestSpeedKmh: number | null;
 }
 
 /** One point per session in which the exercise had completed sets, oldest first. */
@@ -202,6 +228,9 @@ export function exerciseHistory(rows: readonly SetRow[], exerciseId: number): Ex
     const topWeightKg = weights.length ? Math.max(...weights) : null;
     const repsAtTop = topWeightKg === null ? [] : sets.filter((s) => s.weightKg === topWeightKg).map((s) => s.reps ?? 0);
     const volumes = sets.map((s) => s.volumeKg).filter((v): v is number => v !== null);
+    const durations = values(sets, (s) => s.durationSeconds);
+    const distances = values(sets, (s) => s.distanceKm);
+    const speeds = values(sets, (s) => s.speedKmh);
     out.push({
       sessionId,
       date: first.sessionDate,
@@ -213,6 +242,10 @@ export function exerciseHistory(rows: readonly SetRow[], exerciseId: number): Ex
       totalReps: sum(sets.map((s) => s.reps)),
       volumeKg: volumes.length ? round(sum(volumes)) : null,
       sets: sets.length,
+      longestSeconds: durations.length ? Math.max(...durations) : null,
+      totalSeconds: durations.length ? sum(durations) : null,
+      distanceKm: distances.length ? round(sum(distances), 3) : null,
+      bestSpeedKmh: speeds.length ? Math.max(...speeds) : null,
     });
   }
   return out.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
@@ -225,12 +258,21 @@ export interface SetRef {
   sessionId: number;
 }
 
+/** A timed or cardio set a record points to. */
+export interface TimedRef {
+  durationSeconds: number;
+  distanceKm: number | null;
+  date: ISODate;
+  sessionId: number;
+}
+
 export interface ExerciseRecord {
   exerciseId: number;
   name: string;
   muscle: string;
   isBodyweight: boolean;
-  /** Heaviest completed set (load > 0). Ties go to more reps, then the earlier date. */
+  kind: ExerciseKind;
+  /** Heaviest completed set (load > 0). Ties go to more reps, then the earlier date. Strength only, as the next three. */
   heaviest: SetRef | null;
   /** Best estimated 1RM and the set it came from. */
   bestE1rm: (SetRef & { e1rmKg: number }) | null;
@@ -238,6 +280,11 @@ export interface ExerciseRecord {
   mostReps: SetRef | null;
   /** Highest single-session volume; null for bodyweight exercises. */
   bestSessionVolume: { volumeKg: number; date: ISODate; sessionId: number } | null;
+  /** Timed and cardio: the longest set. Ties go to the earlier one. */
+  longest: TimedRef | null;
+  /** Cardio: the farthest set (ties: the faster one) and the fastest by the view's speed. */
+  farthest: TimedRef | null;
+  fastest: (TimedRef & { speedKmh: number }) | null;
   completedSets: number;
   sessions: number;
   lastDate: ISODate;
@@ -245,6 +292,20 @@ export interface ExerciseRecord {
 
 const earlier = (a: SetRow, b: SetRow) => a.sessionStartedAt < b.sessionStartedAt || (a.sessionStartedAt === b.sessionStartedAt && a.setNumber < b.setNumber);
 const ref = (r: SetRow): SetRef => ({ weightKg: r.weightKg ?? 0, reps: r.reps ?? 0, date: r.sessionDate, sessionId: r.sessionId });
+const timedRef = (r: SetRow): TimedRef => ({ durationSeconds: r.durationSeconds ?? 0, distanceKm: r.distanceKm, date: r.sessionDate, sessionId: r.sessionId });
+const values = (rows: readonly SetRow[], pick: (r: SetRow) => number | null) => rows.map(pick).filter((v): v is number => v !== null);
+
+/** The set with the highest `value`; ties go to `tieBreak` (if given), then the earlier set. */
+function bestBy(rows: readonly SetRow[], value: (r: SetRow) => number | null, tieBreak?: (a: SetRow, b: SetRow) => boolean): SetRow | null {
+  let best: SetRow | null = null;
+  for (const r of rows) {
+    const v = value(r);
+    if (v === null) continue;
+    const b = best === null ? null : value(best)!;
+    if (b === null || v > b || (v === b && (tieBreak ?? earlier)(r, best!))) best = r;
+  }
+  return best;
+}
 
 export function personalRecords(rows: readonly SetRow[]): ExerciseRecord[] {
   const byExercise = new Map<number, SetRow[]>();
@@ -255,8 +316,10 @@ export function personalRecords(rows: readonly SetRow[]): ExerciseRecord[] {
   }
 
   const out: ExerciseRecord[] = [];
-  for (const [exerciseId, sets] of byExercise) {
-    const first = sets[0]!;
+  for (const [exerciseId, all] of byExercise) {
+    const first = all[0]!;
+    // Weight, reps and volume records belong to strength sets only.
+    const sets = first.kind === 'strength' ? all : [];
     let heaviest: SetRow | null = null;
     let best: SetRow | null = null;
     let mostReps: SetRow | null = null;
@@ -286,18 +349,27 @@ export function personalRecords(rows: readonly SetRow[]): ExerciseRecord[] {
       if (!bestSessionVolume || v.volumeKg > bestSessionVolume.volumeKg) bestSessionVolume = { volumeKg: round(v.volumeKg), date: v.date, sessionId };
     }
 
+    const longest = bestBy(all, (s) => s.durationSeconds);
+    const quicker = (a: SetRow, b: SetRow) => (a.durationSeconds ?? 0) < (b.durationSeconds ?? 0) || (a.durationSeconds === b.durationSeconds && earlier(a, b));
+    const farthest = bestBy(all, (s) => s.distanceKm, quicker);
+    const fastest = bestBy(all, (s) => s.speedKmh);
+
     out.push({
       exerciseId,
       name: first.exerciseName,
       muscle: first.muscle,
       isBodyweight: first.isBodyweight,
+      kind: first.kind,
       heaviest: heaviest ? ref(heaviest) : null,
       bestE1rm: best && best.e1rmKg !== null ? { ...ref(best), e1rmKg: best.e1rmKg } : null,
       mostReps: mostReps ? ref(mostReps) : null,
       bestSessionVolume,
-      completedSets: sets.length,
-      sessions: new Set(sets.map((s) => s.sessionId)).size,
-      lastDate: sets.reduce((max, s) => (s.sessionDate > max ? s.sessionDate : max), first.sessionDate),
+      longest: longest ? timedRef(longest) : null,
+      farthest: farthest ? timedRef(farthest) : null,
+      fastest: fastest && fastest.speedKmh !== null ? { ...timedRef(fastest), speedKmh: fastest.speedKmh } : null,
+      completedSets: all.length,
+      sessions: new Set(all.map((s) => s.sessionId)).size,
+      lastDate: all.reduce((max, s) => (s.sessionDate > max ? s.sessionDate : max), first.sessionDate),
     });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -400,6 +472,8 @@ export interface ListedWorkout {
   completedSets: number;
   totalReps: number;
   volumeKg: number;
+  timedSeconds: number;
+  distanceKm: number;
 }
 
 export interface ListTotals {
@@ -408,6 +482,9 @@ export interface ListTotals {
   sets: number;
   reps: number;
   volume: number;
+  /** Time of the timed and cardio sets, and the distance of the cardio sets. */
+  timedSeconds: number;
+  distanceKm: number;
   /** Listed, but not counted in the numbers above. */
   cancelled: number;
   /** Timed out before any set was done: listed, not counted. */
@@ -422,9 +499,23 @@ export function listTotals(sessions: readonly ListedWorkout[]): ListTotals {
         ? { ...t, cancelled: t.cancelled + 1 }
         : s.completedSets === 0
           ? { ...t, empty: t.empty + 1 }
-          : { ...t, workouts: t.workouts + 1, sets: t.sets + s.completedSets, reps: t.reps + s.totalReps, volume: t.volume + s.volumeKg },
-    { workouts: 0, sets: 0, reps: 0, volume: 0, cancelled: 0, empty: 0 },
+          : {
+              ...t,
+              workouts: t.workouts + 1,
+              sets: t.sets + s.completedSets,
+              reps: t.reps + s.totalReps,
+              volume: t.volume + s.volumeKg,
+              timedSeconds: t.timedSeconds + s.timedSeconds,
+              distanceKm: round(t.distanceKm + s.distanceKm, 3),
+            },
+    { workouts: 0, sets: 0, reps: 0, volume: 0, timedSeconds: 0, distanceKm: 0, cancelled: 0, empty: 0 },
   );
+}
+
+/** ", 1 h 5 min timed and cardio, 12.5 km": the time and distance totals, when there are any. */
+export function timedNote({ timedSeconds, distanceKm }: { timedSeconds: number; distanceKm: number }): string {
+  if (timedSeconds <= 0) return '';
+  return `, ${formatDuration(timedSeconds)} timed and cardio${distanceKm > 0 ? `, ${formatDistance(distanceKm)}` : ''}`;
 }
 
 /** ", plus 1 cancelled and 1 with no set done (not counted)"; empty when every listed workout counts. */

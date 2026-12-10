@@ -2,7 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { must } from '@/lib/errors';
 import { keys, queryClient } from './queryClient';
-import type { CatalogExercise } from './types';
+import { canonicalMuscle, tidyExerciseName, tidyText } from '@/lib/exerciseText';
+import { asExerciseKind } from '@/lib/labels';
+import type { CatalogExercise, ExerciseKind } from './types';
 
 async function fetchCatalog(): Promise<CatalogExercise[]> {
   const rows = must(await supabase.from('exercise_catalog').select('*').order('name'));
@@ -16,6 +18,7 @@ async function fetchCatalog(): Promise<CatalogExercise[]> {
       notes: r.notes,
       isActive: r.is_active ?? true,
       isBodyweight: r.is_bodyweight ?? false,
+      kind: asExerciseKind(r.kind),
       planCount: r.plan_count ?? 0,
       historyCount: r.history_count ?? 0,
       lastPerformedAt: r.last_performed_at,
@@ -30,7 +33,7 @@ const invalidateExercises = () =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: keys.exercises }),
     queryClient.invalidateQueries({ queryKey: keys.plans }),
-    // Names and the bodyweight flag feed workouts, history and analytics.
+    // Names, kinds and the bodyweight flag feed workouts, history and analytics.
     queryClient.invalidateQueries({ queryKey: ['session-exercises'] }),
     queryClient.invalidateQueries({ queryKey: keys.sessions }),
     queryClient.invalidateQueries({ queryKey: keys.setLog }),
@@ -43,17 +46,20 @@ export interface ExerciseInput {
   equipment: string;
   notes: string;
   isBodyweight: boolean;
+  kind: ExerciseKind;
 }
 
 export function useSaveExercise() {
   return useMutation({
     mutationFn: async (input: ExerciseInput) => {
+      // Saved tidied (UI-23); the form shows the result before saving. Bodyweight is for strength only.
       const row = {
-        name: input.name.trim(),
-        primary_muscle: input.primaryMuscle.trim(),
-        equipment: input.equipment.trim() || null,
+        name: tidyExerciseName(input.name),
+        primary_muscle: canonicalMuscle(input.primaryMuscle),
+        equipment: tidyText(input.equipment) || null,
         notes: input.notes.trim() || null,
-        is_bodyweight: input.isBodyweight,
+        is_bodyweight: input.kind === 'strength' && input.isBodyweight,
+        kind: input.kind,
       };
       if (input.id === null) must(await supabase.from('exercises').insert(row));
       else must(await supabase.from('exercises').update(row).eq('id', input.id));

@@ -14,7 +14,18 @@ import { must, toAppError } from '@/lib/errors';
 import { fetchAll } from '@/lib/fetchAll';
 import type { ISODate } from '@/lib/dates';
 import { invalidateWorkoutData, keys, queryClient } from './queryClient';
-import type { ExpiryReason, PreviousPerformance, SessionStatus, SessionSummary, SetStatus, WorkoutExercise, WorkoutSet } from './types';
+import { asExerciseKind } from '@/lib/labels';
+import {
+  type ExerciseKind,
+  type ExpiryReason,
+  type PreviousPerformance,
+  type SessionStatus,
+  type SessionSummary,
+  type SetStatus,
+  type SetValues,
+  type WorkoutExercise,
+  type WorkoutSet,
+} from './types';
 
 type OverviewRow = Views['workout_session_overview']['Row'];
 
@@ -52,6 +63,8 @@ export function toSessionSummary(r: OverviewRow, fetchedAt: number): SessionSumm
     remainingSets: r.remaining_sets ?? 0,
     totalReps: r.total_reps ?? 0,
     volumeKg: Number(r.volume_kg ?? 0),
+    timedSeconds: r.timed_seconds ?? 0,
+    distanceKm: Number(r.distance_km ?? 0),
   };
 }
 
@@ -91,7 +104,7 @@ export function useSession(id: number, options: { live?: boolean } = {}) {
 }
 
 const EXERCISE_SELECT =
-  'id, position, planned_sets, status, notes, exercise:exercises(id, name, primary_muscle, equipment, is_bodyweight), sets:workout_sets(id, set_number, status, weight_kg, reps, performed_at)';
+  'id, position, planned_sets, status, notes, exercise:exercises(id, name, primary_muscle, equipment, is_bodyweight, kind), sets:workout_sets(id, set_number, status, weight_kg, reps, duration_seconds, distance_km, performed_at)';
 
 async function fetchSessionExercises(sessionId: number): Promise<WorkoutExercise[]> {
   const rows = must(await supabase.from('workout_exercises').select(EXERCISE_SELECT).eq('session_id', sessionId).order('position'));
@@ -107,6 +120,7 @@ async function fetchSessionExercises(sessionId: number): Promise<WorkoutExercise
       primaryMuscle: r.exercise.primary_muscle,
       equipment: r.exercise.equipment,
       isBodyweight: r.exercise.is_bodyweight,
+      kind: asExerciseKind(r.exercise.kind),
     },
     sets: [...r.sets]
       .sort((a, b) => a.set_number - b.set_number)
@@ -116,6 +130,8 @@ async function fetchSessionExercises(sessionId: number): Promise<WorkoutExercise
         status: s.status as SetStatus,
         weightKg: s.weight_kg,
         reps: s.reps,
+        durationSeconds: s.duration_seconds,
+        distanceKm: s.distance_km,
         performedAt: s.performed_at,
       })),
   }));
@@ -125,7 +141,7 @@ export function useSessionExercises(sessionId: number) {
   return useQuery({ queryKey: keys.sessionExercises(sessionId), queryFn: () => fetchSessionExercises(sessionId) });
 }
 
-/** One set of a workout as recorded, with the view's volume and estimated 1RM. */
+/** One set of a workout as recorded, with the view's volume, estimated 1RM and speed. */
 export interface LoggedSet {
   setId: number;
   workoutExerciseId: number;
@@ -134,15 +150,19 @@ export interface LoggedSet {
   muscle: string;
   equipment: string | null;
   isBodyweight: boolean;
+  kind: ExerciseKind;
   position: number;
   exerciseStatus: string;
   setNumber: number;
   status: SetStatus;
   weightKg: number | null;
   reps: number | null;
+  durationSeconds: number | null;
+  distanceKm: number | null;
   performedAt: string | null;
   volumeKg: number | null;
   e1rmKg: number | null;
+  speedKmh: number | null;
 }
 
 async function fetchSessionLog(sessionId: number): Promise<LoggedSet[]> {
@@ -150,7 +170,7 @@ async function fetchSessionLog(sessionId: number): Promise<LoggedSet[]> {
     await supabase
       .from('workout_set_log')
       .select(
-        'set_id, workout_exercise_id, exercise_id, exercise_name, primary_muscle, equipment, is_bodyweight, exercise_position, exercise_status, set_number, status, weight_kg, reps, performed_at, volume_kg, estimated_1rm_kg',
+        'set_id, workout_exercise_id, exercise_id, exercise_name, primary_muscle, equipment, is_bodyweight, exercise_kind, exercise_position, exercise_status, set_number, status, weight_kg, reps, duration_seconds, distance_km, performed_at, volume_kg, estimated_1rm_kg, speed_kmh',
       )
       .eq('session_id', sessionId)
       .order('exercise_position')
@@ -166,15 +186,19 @@ async function fetchSessionLog(sessionId: number): Promise<LoggedSet[]> {
       muscle: r.primary_muscle ?? '',
       equipment: r.equipment,
       isBodyweight: r.is_bodyweight ?? false,
+      kind: asExerciseKind(r.exercise_kind),
       position: r.exercise_position ?? 0,
       exerciseStatus: r.exercise_status ?? 'pending',
       setNumber: r.set_number!,
       status: (r.status ?? 'planned') as SetStatus,
       weightKg: r.weight_kg,
       reps: r.reps,
+      durationSeconds: r.duration_seconds,
+      distanceKm: r.distance_km,
       performedAt: r.performed_at,
       volumeKg: r.volume_kg,
       e1rmKg: r.estimated_1rm_kg,
+      speedKmh: r.speed_kmh,
     }));
 }
 
@@ -189,7 +213,7 @@ async function fetchLastPerformance(sessionId: number, exerciseIds: readonly num
       const rows = must(
         await supabase
           .from('workout_set_log')
-          .select('session_id, session_started_at, set_number, weight_kg, reps')
+          .select('session_id, session_started_at, set_number, weight_kg, reps, duration_seconds, distance_km')
           .eq('exercise_id', exerciseId)
           .eq('status', 'completed')
           .eq('is_demo', false)
@@ -201,8 +225,8 @@ async function fetchLastPerformance(sessionId: number, exerciseIds: readonly num
       const latest = rows[0];
       if (!latest || latest.session_id === null || latest.session_started_at === null) return null;
       const sets = rows
-        .filter((r) => r.session_id === latest.session_id && r.set_number !== null && r.weight_kg !== null && r.reps !== null)
-        .map((r) => ({ setNumber: r.set_number!, weightKg: r.weight_kg!, reps: r.reps! }));
+        .filter((r) => r.session_id === latest.session_id && r.set_number !== null)
+        .map((r) => ({ setNumber: r.set_number!, weightKg: r.weight_kg, reps: r.reps, durationSeconds: r.duration_seconds, distanceKm: r.distance_km }));
       return [exerciseId, { sessionId: latest.session_id, startedAt: latest.session_started_at, sets }] as const;
     }),
   );
@@ -326,7 +350,17 @@ export interface SetPatch {
   status?: SetStatus;
   weight_kg?: number | null;
   reps?: number | null;
+  duration_seconds?: number | null;
+  distance_km?: number | null;
 }
+
+/** The columns for a set's values; the other kind's columns are cleared (the database checks the kind). */
+export const setValuesPatch = (v: SetValues): SetPatch => ({
+  weight_kg: v.weightKg,
+  reps: v.reps,
+  duration_seconds: v.durationSeconds,
+  distance_km: v.distanceKm,
+});
 
 /** Updates one set; the screen changes at once and rolls back if the database refuses. */
 export function useUpdateSet(sessionId: number) {
@@ -350,6 +384,8 @@ export function useUpdateSet(sessionId: number) {
                     status: patch.status ?? s.status,
                     weightKg: patch.weight_kg !== undefined ? patch.weight_kg : s.weightKg,
                     reps: patch.reps !== undefined ? patch.reps : s.reps,
+                    durationSeconds: patch.duration_seconds !== undefined ? patch.duration_seconds : s.durationSeconds,
+                    distanceKm: patch.distance_km !== undefined ? patch.distance_km : s.distanceKm,
                   }
                 : s,
             ),

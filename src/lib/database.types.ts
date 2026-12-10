@@ -49,6 +49,7 @@ export type Database = {
           id: number
           is_active: boolean
           is_bodyweight: boolean
+          kind: string
           name: string
           notes: string | null
           primary_muscle: string
@@ -60,6 +61,7 @@ export type Database = {
           id?: number
           is_active?: boolean
           is_bodyweight?: boolean
+          kind?: string
           name: string
           notes?: string | null
           primary_muscle: string
@@ -70,6 +72,7 @@ export type Database = {
           id?: number
           is_active?: boolean
           is_bodyweight?: boolean
+          kind?: string
           name?: string
           notes?: string | null
           primary_muscle?: string
@@ -319,6 +322,8 @@ export type Database = {
       workout_sets: {
         Row: {
           created_at: string
+          distance_km: number | null
+          duration_seconds: number | null
           id: number
           notes: string | null
           performed_at: string | null
@@ -331,6 +336,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          distance_km?: number | null
+          duration_seconds?: number | null
           id?: number
           notes?: string | null
           performed_at?: string | null
@@ -342,6 +349,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          distance_km?: number | null
+          duration_seconds?: number | null
           id?: number
           notes?: string | null
           performed_at?: string | null
@@ -371,6 +380,7 @@ export type Database = {
           id: number | null
           is_active: boolean | null
           is_bodyweight: boolean | null
+          kind: string | null
           last_performed_at: string | null
           name: string | null
           notes: string | null
@@ -385,6 +395,7 @@ export type Database = {
           id?: number | null
           is_active?: boolean | null
           is_bodyweight?: boolean | null
+          kind?: string | null
           last_performed_at?: never
           name?: string | null
           notes?: string | null
@@ -398,6 +409,7 @@ export type Database = {
           id?: number | null
           is_active?: boolean | null
           is_bodyweight?: boolean | null
+          kind?: string | null
           last_performed_at?: never
           name?: string | null
           notes?: string | null
@@ -452,6 +464,7 @@ export type Database = {
           active_seconds: number | null
           completed_exercises: number | null
           completed_sets: number | null
+          distance_km: number | null
           ended_at: string | null
           exercise_count: number | null
           expires_at: string | null
@@ -468,6 +481,7 @@ export type Database = {
           started_at: string | null
           started_on: string | null
           status: string | null
+          timed_seconds: number | null
           title: string | null
           total_reps: number | null
           volume_kg: number | null
@@ -493,9 +507,12 @@ export type Database = {
       }
       workout_set_log: {
         Row: {
+          distance_km: number | null
+          duration_seconds: number | null
           equipment: string | null
           estimated_1rm_kg: number | null
           exercise_id: number | null
+          exercise_kind: string | null
           exercise_name: string | null
           exercise_position: number | null
           exercise_status: string | null
@@ -512,6 +529,7 @@ export type Database = {
           session_title: string | null
           set_id: number | null
           set_number: number | null
+          speed_kmh: number | null
           status: string | null
           volume_kg: number | null
           weight_kg: number | null

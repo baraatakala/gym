@@ -18,7 +18,7 @@ export interface SetLogFilters {
 }
 
 const COLUMNS =
-  'set_id, session_id, session_title, session_status, session_date, session_started_at, workout_plan_id, exercise_id, exercise_name, primary_muscle, is_bodyweight, set_number, status, weight_kg, reps, volume_kg, estimated_1rm_kg, is_demo';
+  'set_id, session_id, session_title, session_status, session_date, session_started_at, workout_plan_id, exercise_id, exercise_name, primary_muscle, is_bodyweight, set_number, status, weight_kg, reps, volume_kg, estimated_1rm_kg, is_demo, exercise_kind, duration_seconds, distance_km, speed_kmh';
 
 async function fetchSetLog(f: SetLogFilters): Promise<SetRow[]> {
   if (f.sessionStatuses.length === 0) return [];

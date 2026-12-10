@@ -1,0 +1,18 @@
+-- =============================================================================
+-- 20261210102418_correct_leg_workout_29_date_and_duration
+-- -----------------------------------------------------------------------------
+-- PRODUCTION DATA CORRECTION, recorded in the repository afterwards (ENG-06).
+-- Applied to production on 2026-12-10 with the MCP apply_migration tool, outside
+-- this repository. It changed no schema (the live fingerprint did not change),
+-- only rows that exist in production:
+--   moved one completed workout, logged after the fact, and its 12 sets to the day it was done, with workout_sessions_state_guard and workout_sets_session_guard off.
+-- The guard triggers it switched off were switched on again, and checked, in the
+-- same transaction.
+--
+-- The statements that ran are kept in production's
+-- supabase_migrations.schema_migrations (column statements). They are not copied
+-- here: they hold the owner's training data, and their safety checks stop on any
+-- other database. There is nothing to rebuild, so this file runs no SQL.
+-- A workout logged after the fact should not need this: see UI-24.
+-- Rollback: supabase/rollbacks/20261210102418_correct_leg_workout_29_date_and_duration.down.sql
+-- =============================================================================

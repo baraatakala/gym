@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { Ban, Check, ChevronDown, Ellipsis, Pencil, Plus, Undo2 } from 'lucide-react';
-import type { PreviousPerformance, SetStatus, WorkoutExercise, WorkoutSet } from '@/data/types';
+import type { PreviousPerformance, SetStatus, SetValues, WorkoutExercise, WorkoutSet } from '@/data/types';
 import { useFormatters } from '@/data/settings';
 import { cx } from '@/lib/cx';
-import { formatSet as setText } from '@/lib/format';
-import { suggestSet, toInputText, validateSetInput } from '@/lib/setInput';
+import { formatSetValues } from '@/lib/format';
+import { EXERCISE_KIND } from '@/lib/labels';
+import { suggestSet, toDraft, validateSetDraft, type SetDraft } from '@/lib/setInput';
 import { Button, IconButton } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
-import { SetFields } from './SetEditor';
+import { SetInputs } from './SetEditor';
 
 export interface WorkoutActions {
-  completeSet: (exercise: WorkoutExercise, set: WorkoutSet, weightKg: number, reps: number) => void;
-  updateSetValues: (set: WorkoutSet, weightKg: number, reps: number) => void;
+  completeSet: (exercise: WorkoutExercise, set: WorkoutSet, values: SetValues) => void;
+  updateSetValues: (set: WorkoutSet, values: SetValues) => void;
   setStatus: (set: WorkoutSet, status: SetStatus) => void;
   skipExercise: (exercise: WorkoutExercise, skip: boolean) => void;
   addSet: (exercise: WorkoutExercise) => void;
@@ -46,7 +47,7 @@ export function ExerciseBlock({ exercise, number, expanded, onExpand, last, lock
   const current = sets.find((s) => s.status === 'planned');
   const lastSet = sets.at(-1);
   const canRemoveLastSet = lastSet?.status === 'planned' && sets.length > 1;
-  const isBodyweight = exercise.exercise.isBodyweight;
+  const { isBodyweight, kind } = exercise.exercise;
   const panelId = `exercise-${exercise.id}`;
 
   return (
@@ -56,7 +57,11 @@ export function ExerciseBlock({ exercise, number, expanded, onExpand, last, lock
           <ExerciseMarker exercise={exercise} number={number} />
           <span className="min-w-0 flex-1">
             <span className="block text-[19px] leading-tight font-bold [font-stretch:84%]">{exercise.exercise.name}</span>
-            <span className="block text-[14px] text-ink-2">{[exercise.exercise.primaryMuscle, exercise.exercise.equipment].filter(Boolean).join(', ')}</span>
+            <span className="block text-[14px] text-ink-2">
+              {[kind !== 'strength' ? EXERCISE_KIND[kind].label : null, exercise.exercise.primaryMuscle, exercise.exercise.equipment]
+                .filter(Boolean)
+                .join(', ')}
+            </span>
           </span>
           <span className="num shrink-0 text-[22px]" aria-label={`${done} of ${sets.length} sets done`}>
             {done}
@@ -71,13 +76,13 @@ export function ExerciseBlock({ exercise, number, expanded, onExpand, last, lock
           <>
             {last && last.sets.length > 0 && (
               <p className="mb-3 text-[14px] text-ink-2">
-                Last time, {fmt.day(last.startedAt)}: {last.sets.map((s) => setText(s.weightKg, s.reps, isBodyweight)).join(', ')}
+                Last time, {fmt.day(last.startedAt)}: {last.sets.map((s) => formatSetValues(s, kind, isBodyweight)).join(', ')}
               </p>
             )}
             <ol className="flex flex-col">
               {sets.map((set) =>
                 set.status === 'completed' ? (
-                  <DoneSetRow key={set.id} set={set} isBodyweight={isBodyweight} locked={locked} actions={actions} />
+                  <DoneSetRow key={set.id} set={set} exercise={exercise} locked={locked} actions={actions} />
                 ) : set.status === 'skipped' ? (
                   <SkippedSetRow key={set.id} set={set} locked={locked} actions={actions} />
                 ) : set.id === current?.id ? (
@@ -201,26 +206,26 @@ function SetLabel({ n }: { n: number }) {
   return <span className="w-14 shrink-0 text-[14px] font-semibold text-ink-2">Set {n}</span>;
 }
 
-function DoneSetRow({ set, isBodyweight, locked, actions }: { set: WorkoutSet; isBodyweight: boolean; locked: boolean; actions: WorkoutActions }) {
+function DoneSetRow({ set, exercise, locked, actions }: { set: WorkoutSet; exercise: WorkoutExercise; locked: boolean; actions: WorkoutActions }) {
   const fmt = useFormatters();
+  const { isBodyweight, kind } = exercise.exercise;
   const [editing, setEditing] = useState(false);
-  const [weight, setWeight] = useState(toInputText(set.weightKg ?? 0));
-  const [reps, setReps] = useState(String(set.reps ?? ''));
+  const [draft, setDraft] = useState<SetDraft>(() => toDraft(set));
   const [error, setError] = useState<string | null>(null);
   const pending = actions.pendingSetId === set.id;
 
   if (editing && !locked) {
     const save = () => {
-      const result = validateSetInput(weight, reps);
+      const result = validateSetDraft(kind, draft);
       if (!result.ok) return setError(result.error);
       setError(null);
       setEditing(false);
-      actions.updateSetValues(set, result.weightKg, result.reps);
+      actions.updateSetValues(set, result.values);
     };
     return (
       <li className="my-1 flex flex-col gap-3 rounded-xl border border-line-strong bg-surface p-3">
         <p className="text-[14px] font-semibold">Edit set {set.setNumber}</p>
-        <SetFields weight={weight} reps={reps} onWeight={setWeight} onReps={setReps} isBodyweight={isBodyweight} onEnter={save} />
+        <SetInputs kind={kind} isBodyweight={isBodyweight} draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} onEnter={save} />
         {error && <p className="text-[14px] text-danger">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={save}>
@@ -249,15 +254,14 @@ function DoneSetRow({ set, isBodyweight, locked, actions }: { set: WorkoutSet; i
       </span>
       <SetLabel n={set.setNumber} />
       <span className="min-w-0 flex-1">
-        <span className="num block text-[22px] leading-tight">{setText(set.weightKg ?? 0, set.reps ?? 0, isBodyweight)}</span>
+        <span className="num block text-[22px] leading-tight">{formatSetValues(set, kind, isBodyweight)}</span>
         {set.performedAt && <span className="block text-[13px] text-ink-2">Done at {fmt.time(set.performedAt)}</span>}
       </span>
       <IconButton
         label={`Edit set ${set.setNumber}`}
         disabled={locked || pending}
         onClick={() => {
-          setWeight(toInputText(set.weightKg ?? 0));
-          setReps(String(set.reps ?? ''));
+          setDraft(toDraft(set));
           setEditing(true);
         }}
       >
@@ -311,37 +315,32 @@ function CurrentSet({
   locked: boolean;
   actions: WorkoutActions;
 }) {
-  const suggestion = suggestSet(exercise, set, last);
-  // null = untouched: show the suggestion (it may arrive after the first render).
-  const [weight, setWeight] = useState<string | null>(null);
-  const [reps, setReps] = useState<string | null>(null);
+  const { source, ...suggested } = suggestSet(exercise, set, last);
+  // Only the fields changed here; the others show the suggestion (it may arrive after the first render).
+  const [edits, setEdits] = useState<Partial<SetDraft>>({});
   const [error, setError] = useState<string | null>(null);
-  const shownWeight = weight ?? suggestion.weight;
-  const shownReps = reps ?? suggestion.reps;
+  const draft: SetDraft = { ...suggested, ...edits };
   const pending = actions.pendingSetId === set.id;
 
   const done = () => {
     if (locked || pending) return;
-    const result = validateSetInput(shownWeight, shownReps);
+    const result = validateSetDraft(exercise.exercise.kind, draft);
     if (!result.ok) return setError(result.error);
     setError(null);
-    actions.completeSet(exercise, set, result.weightKg, result.reps);
+    actions.completeSet(exercise, set, result.values);
   };
 
   return (
     <li className="my-1 flex flex-col gap-3 rounded-xl border-2 border-now bg-now-soft p-3 sm:p-4" aria-label={`Set ${set.setNumber}, current`}>
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-[17px] font-bold">Set {set.setNumber}</p>
-        {suggestion.source && (
-          <p className="text-[13px] text-ink-2">{suggestion.source === 'previous-set' ? 'Filled from your last set' : 'Filled from last time'}</p>
-        )}
+        {source && <p className="text-[13px] text-ink-2">{source === 'previous-set' ? 'Filled from your last set' : 'Filled from last time'}</p>}
       </div>
-      <SetFields
-        weight={shownWeight}
-        reps={shownReps}
-        onWeight={setWeight}
-        onReps={setReps}
+      <SetInputs
+        kind={exercise.exercise.kind}
         isBodyweight={exercise.exercise.isBodyweight}
+        draft={draft}
+        onChange={(patch) => setEdits((e) => ({ ...e, ...patch }))}
         disabled={locked}
         onEnter={done}
       />
