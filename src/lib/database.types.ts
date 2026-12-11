@@ -284,6 +284,7 @@ export type Database = {
           id: number
           is_demo: boolean
           last_activity_at: string
+          logged_afterwards: boolean
           notes: string | null
           paused_at: string | null
           started_at: string
@@ -299,6 +300,7 @@ export type Database = {
           id?: number
           is_demo?: boolean
           last_activity_at?: string
+          logged_afterwards?: boolean
           notes?: string | null
           paused_at?: string | null
           started_at?: string
@@ -313,6 +315,7 @@ export type Database = {
           id?: number
           is_demo?: boolean
           last_activity_at?: string
+          logged_afterwards?: boolean
           notes?: string | null
           paused_at?: string | null
           started_at?: string
@@ -492,6 +495,7 @@ export type Database = {
         Row: {
           accumulated_pause_seconds: number | null
           active_seconds: number | null
+          completed_cardio: number | null
           completed_exercises: number | null
           completed_sets: number | null
           distance_km: number | null
@@ -502,10 +506,13 @@ export type Database = {
           id: number | null
           is_demo: boolean | null
           last_activity_at: string | null
+          logged_afterwards: boolean | null
           notes: string | null
           paused_at: string | null
+          remaining_cardio: number | null
           remaining_sets: number | null
           server_now: string | null
+          skipped_cardio: number | null
           skipped_exercises: number | null
           skipped_sets: number | null
           started_at: string | null
@@ -644,6 +651,17 @@ export type Database = {
         Returns: number
       }
       is_tracker_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
+      log_past_workout: {
+        Args: {
+          p_ended_at: string
+          p_exercises: Json
+          p_notes: string
+          p_plan_id: number
+          p_started_at: string
+          p_title: string
+        }
+        Returns: number
+      }
       pause_workout_session: {
         Args: { p_session_id: number }
         Returns: undefined

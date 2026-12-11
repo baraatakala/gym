@@ -35,6 +35,8 @@ export const keys = {
   sessions: ['sessions'] as const,
   setLog: ['set-log'] as const,
   plans: ['plans'] as const,
+  /** Under plans, so whatever refreshes the plans refreshes their exercises too. */
+  planItems: ['plans', 'items'] as const,
   plan: (id: number) => ['plan', id] as const,
   exercises: ['exercises'] as const,
   bodyWeight: ['body-weight'] as const,

@@ -18,7 +18,7 @@ export interface SetLogFilters {
 }
 
 const COLUMNS =
-  'set_id, session_id, session_title, session_status, session_date, session_started_at, workout_plan_id, exercise_id, exercise_name, primary_muscle, is_bodyweight, set_number, status, weight_kg, reps, volume_kg, estimated_1rm_kg, is_demo, exercise_kind, duration_seconds, distance_km, speed_kmh';
+  'set_id, session_id, session_title, session_status, session_date, session_started_at, workout_plan_id, exercise_id, exercise_name, primary_muscle, is_bodyweight, set_number, status, weight_kg, reps, volume_kg, estimated_1rm_kg, is_demo, exercise_kind, duration_seconds, distance_km, speed_kmh, entered_speed_kmh, incline_percent';
 
 async function fetchSetLog(f: SetLogFilters): Promise<SetRow[]> {
   if (f.sessionStatuses.length === 0) return [];
@@ -44,5 +44,29 @@ export function useSetLog(filters: SetLogFilters) {
     queryKey: [...keys.setLog, filters],
     queryFn: () => fetchSetLog(filters),
     placeholderData: (previous) => previous,
+  });
+}
+
+/** Every completed set of one exercise in finished workouts (completed or timed out), oldest first. */
+async function fetchExerciseLog(exerciseId: number, dataset: Dataset): Promise<SetRow[]> {
+  const rows = await fetchAll((from, to) =>
+    supabase
+      .from('workout_set_log')
+      .select(COLUMNS)
+      .eq('exercise_id', exerciseId)
+      .eq('is_demo', dataset === 'demo')
+      .in('session_status', ['completed', 'expired'])
+      .eq('status', 'completed')
+      .order('session_started_at')
+      .order('set_number')
+      .range(from, to),
+  );
+  return rows.map(toSetRow).filter((r): r is SetRow => r !== null);
+}
+
+export function useExerciseLog(exerciseId: number, dataset: Dataset = 'real') {
+  return useQuery({
+    queryKey: [...keys.setLog, 'exercise', exerciseId, dataset],
+    queryFn: () => fetchExerciseLog(exerciseId, dataset),
   });
 }

@@ -1,8 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { must } from '@/lib/errors';
+import { fetchAll } from '@/lib/fetchAll';
+import { asExerciseKind } from '@/lib/labels';
 import { keys, queryClient } from './queryClient';
-import type { PlanDetail, PlanExercise, PlanSummary } from './types';
+import type { PlanDetail, PlanExercise, PlanItem, PlanSummary } from './types';
 
 async function fetchPlans(): Promise<PlanSummary[]> {
   const rows = must(await supabase.from('workout_plan_overview').select('*').order('name'));
@@ -25,6 +27,31 @@ async function fetchPlans(): Promise<PlanSummary[]> {
 
 export function usePlans() {
   return useQuery({ queryKey: keys.plans, queryFn: fetchPlans });
+}
+
+/** Every plan's exercises with their names, in order: what a plan holds, and which plans hold an exercise. */
+async function fetchPlanItems(): Promise<PlanItem[]> {
+  const rows = await fetchAll((from, to) =>
+    supabase
+      .from('workout_plan_exercises')
+      .select(
+        'workout_plan_id, position, planned_sets, target_duration_seconds, target_speed_kmh, target_incline_percent, exercise:exercises(id, name, kind, primary_muscle)',
+      )
+      .order('workout_plan_id')
+      .order('position')
+      .range(from, to),
+  );
+  return rows.map((r) => ({
+    planId: r.workout_plan_id,
+    position: r.position,
+    plannedSets: r.planned_sets,
+    target: { durationSeconds: r.target_duration_seconds, speedKmh: r.target_speed_kmh, inclinePercent: r.target_incline_percent },
+    exercise: { id: r.exercise.id, name: r.exercise.name, kind: asExerciseKind(r.exercise.kind), primaryMuscle: r.exercise.primary_muscle },
+  }));
+}
+
+export function usePlanItems() {
+  return useQuery({ queryKey: keys.planItems, queryFn: fetchPlanItems });
 }
 
 async function fetchPlan(id: number): Promise<PlanDetail | null> {

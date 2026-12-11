@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { FileDown, Search } from 'lucide-react';
+import { FileDown, History, Search } from 'lucide-react';
 import { useSessions } from '@/data/workouts';
 import { usePlans } from '@/data/plans';
 import { useFormatters } from '@/data/settings';
 import type { SessionStatus, SessionSummary } from '@/data/types';
-import { listTotals, notCountedNote, sortBy, timedNote, type ListTotals } from '@/lib/analytics';
+import { sortBy } from '@/lib/analytics';
+import { listTotals, notCountedNote, timedNote, type ListTotals } from '@/lib/historyTotals';
 import { addDays, periodStart, RANGE_PRESETS, type ISODate } from '@/lib/dates';
 import { formatClock, formatDistance, formatDuration, formatKg, formatNumber, plural } from '@/lib/format';
 import { sessionStatusLabel } from '@/lib/labels';
@@ -16,7 +17,7 @@ import { useToday } from '@/hooks/useToday';
 import { useMinuteNow } from '@/hooks/useNow';
 import { DEMO_FLAG_KEY, useLocalFlag } from '@/hooks/useLocalStorage';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { EmptyState, ErrorState, Spinner } from '@/components/ui/feedback';
 import { controlClass, SelectField } from '@/components/ui/fields';
 import { toast } from '@/lib/toast';
@@ -130,9 +131,14 @@ export function HistoryPage() {
       <PageHeader
         title="History"
         actions={
-          <Button icon={<FileDown className="size-5" aria-hidden />} onClick={exportPdf} loading={exporting} disabled={visible.length === 0}>
-            Export PDF
-          </Button>
+          <>
+            <ButtonLink to="/history/log" icon={<History className="size-5" aria-hidden />}>
+              Log a past workout
+            </ButtonLink>
+            <Button icon={<FileDown className="size-5" aria-hidden />} onClick={exportPdf} loading={exporting} disabled={visible.length === 0}>
+              Export PDF
+            </Button>
+          </>
         }
       />
 

@@ -8,6 +8,7 @@ import {
   formatKg,
   formatNumber,
   planContents,
+  planItemDetail,
   formatSet,
   formatSetValues,
   formatSpeed,
@@ -83,6 +84,16 @@ describe('plans', () => {
     expect(planContents({ ...plan, exerciseCount: 7, cardioCount: 1, plannedCardioSeconds: 1800 })).toBe('7 exercises, 18 sets and 30 min of cardio');
     expect(planContents({ ...plan, exerciseCount: 7, cardioCount: 1 })).toBe('7 exercises, 18 sets and cardio');
     expect(planContents({ exerciseCount: 1, plannedSetCount: 0, cardioCount: 1, plannedCardioSeconds: 3600 })).toBe('1 exercise, 1 h of cardio');
+  });
+
+  it("names what a plan asks of each exercise: sets, or the cardio's target", () => {
+    const none = { durationSeconds: null, speedKmh: null, inclinePercent: null };
+    expect(planItemDetail({ plannedSets: 3, target: none, exercise: { kind: 'strength' } })).toBe('3 sets');
+    expect(planItemDetail({ plannedSets: 1, target: none, exercise: { kind: 'timed' } })).toBe('1 set');
+    expect(planItemDetail({ plannedSets: 1, target: { durationSeconds: 240, speedKmh: 9, inclinePercent: 6 }, exercise: { kind: 'cardio' } })).toBe(
+      '4 min at 9 km/h, 6% incline',
+    );
+    expect(planItemDetail({ plannedSets: 1, target: none, exercise: { kind: 'cardio' } })).toBe('Cardio');
   });
 });
 

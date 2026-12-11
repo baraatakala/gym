@@ -21,9 +21,10 @@ import { useFormatters, useSettings } from '@/data/settings';
 import type { SessionSummary, Settings, WorkoutExercise } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
 import { cx } from '@/lib/cx';
-import { formatClock, formatDuration, plural } from '@/lib/format';
+import { formatClock, formatDuration } from '@/lib/format';
+import { anythingDone, countWorkout, doneText, leftText } from '@/lib/workoutCounts';
 import { expiryReasonText } from '@/lib/labels';
-import { liveActiveSeconds, livePauseSeconds, secondsUntilExpiry } from '@/lib/workoutClock';
+import { latestDoneAt, liveActiveSeconds, livePauseSeconds, secondsUntilExpiry, serverOffsetMs } from '@/lib/workoutClock';
 import { Button, ButtonLink, IconButton } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState, PageLoader } from '@/components/ui/feedback';
@@ -99,12 +100,12 @@ function LiveWorkout({ session, exercises }: { session: SessionSummary; exercise
   }, []);
 
   const paused = session.status === 'paused';
-  // Counted from the rows on screen, so a set marked done a moment ago already counts.
-  const allSets = exercises.flatMap((e) => e.sets);
-  const doneCount = allSets.filter((s) => s.status === 'completed').length;
-  const plannedCount = allSets.filter((s) => s.status === 'planned').length;
-  /** With no set done the workout is not history yet: leaving deletes it instead of keeping it as cancelled. */
-  const discard = doneCount === 0;
+  // Counted from the rows on screen, so a set marked done a moment ago already counts. Cardio is not a set (UI-28).
+  const counts = countWorkout(exercises);
+  const left = leftText(counts);
+  /** With nothing done the workout is not history yet: leaving deletes it instead of keeping it as cancelled. */
+  const discard = !anythingDone(counts);
+  const rest = { doneAt: latestDoneAt(exercises), offsetMs: serverOffsetMs(session) };
 
   const firstWithPlanned = exercises.find((e) => e.sets.some((s) => s.status === 'planned'));
   const expandedId = focusedId !== null && exercises.some((e) => e.id === focusedId) ? focusedId : (firstWithPlanned?.id ?? null);
@@ -132,7 +133,7 @@ function LiveWorkout({ session, exercises }: { session: SessionSummary; exercise
   const finish = async () => {
     try {
       if (notes.trim() !== (session.notes ?? '').trim()) await details.mutateAsync({ notes: notes.trim() || null });
-      await sessionAction.mutateAsync(plannedCount > 0 ? 'complete-skip-remaining' : 'complete');
+      await sessionAction.mutateAsync(left ? 'complete-skip-remaining' : 'complete');
       setDialog(null);
       toast.success('Workout saved.');
       navigate(`/history/${session.id}`, { replace: true });
@@ -235,6 +236,7 @@ function LiveWorkout({ session, exercises }: { session: SessionSummary; exercise
                 last={last.data?.get(exercise.exercise.id)}
                 locked={paused}
                 actions={actions}
+                rest={rest}
               />
             ))}
             <div className="py-4">
@@ -249,7 +251,7 @@ function LiveWorkout({ session, exercises }: { session: SessionSummary; exercise
       <div className="sticky bottom-0 z-20 mt-6 border-t border-line bg-page/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-6">
           <p className="flex-1 text-[14px] text-ink-2">
-            {paused ? 'Resume to finish.' : plannedCount > 0 ? `${plural(plannedCount, 'set')} left` : doneCount > 0 ? 'All sets done.' : 'No sets done yet.'}
+            {paused ? 'Resume to finish.' : left ? `${left[0]!.toUpperCase()}${left.slice(1)} left` : discard ? 'Nothing done yet.' : 'All done.'}
           </p>
           <Button variant="primary" size="lg" disabled={paused} onClick={() => setDialog('finish')}>
             Finish workout
@@ -314,13 +316,13 @@ function LiveWorkout({ session, exercises }: { session: SessionSummary; exercise
       />
 
       {dialog === 'finish' &&
-        (doneCount === 0 ? (
+        (discard ? (
           <ConfirmDialog
             open
             onClose={() => setDialog(null)}
             onConfirm={() => setDialog('cancel')}
-            title="No set is done yet"
-            description="A workout is saved only once at least one set is done. Log a set first, or discard the workout."
+            title="Nothing is done yet"
+            description="A workout is saved only once a set or its cardio is done. Do one first, or discard the workout."
             confirmLabel="Discard workout instead"
             cancelLabel="Keep training"
             tone="danger"
@@ -331,13 +333,11 @@ function LiveWorkout({ session, exercises }: { session: SessionSummary; exercise
             onClose={() => setDialog(null)}
             onConfirm={finish}
             pending={details.isPending || sessionAction.isPending}
-            title={plannedCount > 0 ? `Finish with ${plural(plannedCount, 'set')} not done?` : 'Finish workout?'}
+            title={left ? `Finish with ${left} not done?` : 'Finish workout?'}
             description={
-              plannedCount > 0
-                ? `They will be saved as skipped. You did ${plural(doneCount, 'set')}.`
-                : `You did ${plural(doneCount, 'set')}. The workout is saved to your history.`
+              left ? `They will be saved as skipped. You did ${doneText(counts)}.` : `You did ${doneText(counts)}. The workout is saved to your history.`
             }
-            confirmLabel={plannedCount > 0 ? 'Skip them and finish' : 'Finish workout'}
+            confirmLabel={left ? 'Skip them and finish' : 'Finish workout'}
             cancelLabel="Keep training"
           >
             <TextAreaField label="Notes (optional)" placeholder="How did it go?" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />

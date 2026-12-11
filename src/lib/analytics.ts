@@ -5,6 +5,8 @@
  * these functions only filter, group and add them up. Rules:
  *  - only COMPLETED sets count toward sets, reps, volume and records;
  *    skipped and planned sets never do (skipped sets are counted separately);
+ *  - a block of cardio is not a set (UI-28): set counts are of strength and timed
+ *    exercises, and cardio is counted by its time, distance and blocks;
  *  - a value the database left NULL (e.g. volume for a bodyweight exercise) is
  *    never replaced by a guess: totals skip it and records report "none";
  *  - which sessions and whether demo data are included is decided by the query
@@ -13,7 +15,6 @@
 import type { Views } from './supabase';
 import type { ExerciseKind } from '@/data/types';
 import { periodStart, periodsBetween, type DateRange, type Grain, type ISODate } from './dates';
-import { formatDistance, formatDuration } from './format';
 import { asExerciseKind } from './labels';
 
 export type SetStatus = 'planned' | 'completed' | 'skipped';
@@ -39,7 +40,11 @@ export interface SetRow {
   distanceKm: number | null;
   volumeKg: number | null;
   e1rmKg: number | null;
+  /** The speed entered, or else the distance divided by the time (the view's speed_kmh). */
   speedKmh: number | null;
+  /** As entered on the set: the speed (null when only derived) and the incline. */
+  enteredSpeedKmh: number | null;
+  inclinePercent: number | null;
   isDemo: boolean;
 }
 
@@ -68,6 +73,8 @@ export type SetLogView = Pick<
   | 'duration_seconds'
   | 'distance_km'
   | 'speed_kmh'
+  | 'entered_speed_kmh'
+  | 'incline_percent'
 >;
 
 const isStatus = (s: string | null): s is SetStatus => s === 'planned' || s === 'completed' || s === 'skipped';
@@ -107,11 +114,15 @@ export function toSetRow(r: SetLogView): SetRow | null {
     volumeKg: r.volume_kg,
     e1rmKg: r.estimated_1rm_kg,
     speedKmh: r.speed_kmh,
+    enteredSpeedKmh: r.entered_speed_kmh,
+    inclinePercent: r.incline_percent,
     isDemo: r.is_demo ?? false,
   };
 }
 
 const completed = (rows: readonly SetRow[]) => rows.filter((r) => r.status === 'completed');
+/** Rows that are sets: not cardio, whose blocks are counted apart. */
+const isSet = (r: SetRow) => r.kind !== 'cardio';
 const sum = (values: Iterable<number | null>) => {
   let total = 0;
   for (const v of values) if (v !== null) total += v;
@@ -120,10 +131,14 @@ const sum = (values: Iterable<number | null>) => {
 const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 
 export interface Summary {
-  /** Sessions with at least one completed set. */
+  /** Sessions with anything completed: a set, or a block of cardio. */
   workouts: number;
+  /** Sets of strength and timed exercises. */
   completedSets: number;
   skippedSets: number;
+  /** Blocks of cardio done, and their time in seconds. */
+  completedCardio: number;
+  cardioSeconds: number;
   reps: number;
   /** Sum of the view's volume_kg (loaded exercises only). */
   volumeKg: number;
@@ -136,10 +151,13 @@ export interface Summary {
 
 export function summarize(rows: readonly SetRow[]): Summary {
   const done = completed(rows);
+  const cardio = done.filter((r) => !isSet(r));
   return {
     workouts: new Set(done.map((r) => r.sessionId)).size,
-    completedSets: done.length,
-    skippedSets: rows.filter((r) => r.status === 'skipped').length,
+    completedSets: done.filter(isSet).length,
+    skippedSets: rows.filter((r) => r.status === 'skipped' && isSet(r)).length,
+    completedCardio: cardio.length,
+    cardioSeconds: sum(cardio.map((r) => r.durationSeconds)),
     reps: sum(done.map((r) => r.reps)),
     volumeKg: round(sum(done.map((r) => r.volumeKg))),
     timedSeconds: sum(done.map((r) => r.durationSeconds)),
@@ -153,9 +171,13 @@ export interface PeriodPoint {
   /** First day of the week (Monday) or month. */
   start: ISODate;
   volumeKg: number;
+  /** Sets of strength and timed exercises. */
   sets: number;
   reps: number;
   workouts: number;
+  /** Time and distance of the cardio done. */
+  cardioSeconds: number;
+  distanceKm: number;
 }
 
 /**
@@ -168,15 +190,18 @@ export function periodSeries(rows: readonly SetRow[], grain: Grain, range: DateR
   const from = range.from ?? earliest;
   if (from === null || from > range.to) return [];
 
-  const buckets = new Map<ISODate, { volumeKg: number; sets: number; reps: number; sessions: Set<number> }>();
-  for (const start of periodsBetween(from, range.to, grain)) buckets.set(start, { volumeKg: 0, sets: 0, reps: 0, sessions: new Set() });
+  const buckets = new Map<ISODate, { volumeKg: number; sets: number; reps: number; sessions: Set<number>; cardioSeconds: number; distanceKm: number }>();
+  for (const start of periodsBetween(from, range.to, grain))
+    buckets.set(start, { volumeKg: 0, sets: 0, reps: 0, sessions: new Set(), cardioSeconds: 0, distanceKm: 0 });
 
   for (const r of done) {
     const bucket = buckets.get(periodStart(r.sessionDate, grain));
     if (!bucket) continue;
-    bucket.sets += 1;
+    if (isSet(r)) bucket.sets += 1;
+    else bucket.cardioSeconds += r.durationSeconds ?? 0;
     bucket.reps += r.reps ?? 0;
     bucket.volumeKg += r.volumeKg ?? 0;
+    bucket.distanceKm += r.distanceKm ?? 0;
     bucket.sessions.add(r.sessionId);
   }
 
@@ -186,6 +211,8 @@ export function periodSeries(rows: readonly SetRow[], grain: Grain, range: DateR
     sets: b.sets,
     reps: b.reps,
     workouts: b.sessions.size,
+    cardioSeconds: b.cardioSeconds,
+    distanceKm: round(b.distanceKm, 3),
   }));
 }
 
@@ -386,10 +413,10 @@ export interface BreakdownRow {
   workouts: number;
 }
 
-/** Completed work grouped by muscle, exercise or plan; most sets first. */
+/** Completed sets grouped by muscle, exercise or plan; most sets first. Cardio has no sets, so it is not in it. */
 export function breakdown(rows: readonly SetRow[], by: BreakdownBy, planNames: ReadonlyMap<number, string> = new Map()): BreakdownRow[] {
   const groups = new Map<string, { label: string; sets: number; reps: number; volumeKg: number; sessions: Set<number> }>();
-  for (const r of completed(rows)) {
+  for (const r of completed(rows).filter(isSet)) {
     let key: string;
     let label: string;
     if (by === 'muscle') {
@@ -462,64 +489,4 @@ export function weightStats(entries: readonly WeightEntry[]): WeightStats | null
     max: Math.max(...weights),
     count: sorted.length,
   };
-}
-
-// ------------------------------------------------------------------ History totals ----
-
-/** The fields of a listed workout that History's totals use. */
-export interface ListedWorkout {
-  status: string;
-  completedSets: number;
-  totalReps: number;
-  volumeKg: number;
-  timedSeconds: number;
-  distanceKm: number;
-}
-
-export interface ListTotals {
-  /** Completed and timed-out workouts with a set done: the ones Progress counts. */
-  workouts: number;
-  sets: number;
-  reps: number;
-  volume: number;
-  /** Time of the timed and cardio sets, and the distance of the cardio sets. */
-  timedSeconds: number;
-  distanceKm: number;
-  /** Listed, but not counted in the numbers above. */
-  cancelled: number;
-  /** Timed out before any set was done: listed, not counted. */
-  empty: number;
-}
-
-/** Totals of a list of closed workouts, counted the way Progress counts them (UI-17, UI-19). */
-export function listTotals(sessions: readonly ListedWorkout[]): ListTotals {
-  return sessions.reduce<ListTotals>(
-    (t, s) =>
-      s.status === 'cancelled'
-        ? { ...t, cancelled: t.cancelled + 1 }
-        : s.completedSets === 0
-          ? { ...t, empty: t.empty + 1 }
-          : {
-              ...t,
-              workouts: t.workouts + 1,
-              sets: t.sets + s.completedSets,
-              reps: t.reps + s.totalReps,
-              volume: t.volume + s.volumeKg,
-              timedSeconds: t.timedSeconds + s.timedSeconds,
-              distanceKm: round(t.distanceKm + s.distanceKm, 3),
-            },
-    { workouts: 0, sets: 0, reps: 0, volume: 0, timedSeconds: 0, distanceKm: 0, cancelled: 0, empty: 0 },
-  );
-}
-
-/** ", 1 h 5 min timed and cardio, 12.5 km": the time and distance totals, when there are any. */
-export function timedNote({ timedSeconds, distanceKm }: { timedSeconds: number; distanceKm: number }): string {
-  if (timedSeconds <= 0) return '';
-  return `, ${formatDuration(timedSeconds)} timed and cardio${distanceKm > 0 ? `, ${formatDistance(distanceKm)}` : ''}`;
-}
-
-/** ", plus 1 cancelled and 1 with no set done (not counted)"; empty when every listed workout counts. */
-export function notCountedNote({ cancelled, empty }: ListTotals): string {
-  const parts = [cancelled > 0 && `${cancelled} cancelled`, empty > 0 && `${empty} with no set done`].filter(Boolean);
-  return parts.length > 0 ? `, plus ${parts.join(' and ')} (not counted)` : '';
 }

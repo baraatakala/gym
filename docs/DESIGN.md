@@ -72,7 +72,7 @@ text.
 |---|---|---|---|
 | Done | Green circle with a check | "60 kg × 12", "Done at 18:02" | Page |
 | Skipped | Dashed circle with a slash | "Skipped" | Page, muted |
-| Current | Yellow-bordered block with the inputs | "Set 2", "Filled from your last set" | `--now-soft` |
+| Current | Yellow-bordered block with the inputs | "Set 2", "Filled from your last set", "Rest 1:30"; a stopwatch for a hold or a run | `--now-soft` |
 | To do | Hollow numbered circle | "To do" | Page |
 
 ## Layout

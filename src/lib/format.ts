@@ -1,4 +1,4 @@
-import type { CardioTarget, ExerciseKind, PlanSummary, SetValues } from '@/data/types';
+import type { CardioTarget, ExerciseKind, PlanItem, PlanSummary, SetValues } from '@/data/types';
 import { addDays, dateInZone, type ISODate } from './dates';
 
 export interface TimePrefs {
@@ -148,4 +148,10 @@ export function planContents(plan: Pick<PlanSummary, 'exerciseCount' | 'plannedS
   if (plan.plannedSetCount > 0 || plan.cardioCount === 0) parts.push(plural(plan.plannedSetCount, 'set'));
   if (plan.cardioCount > 0) parts.push(plan.plannedCardioSeconds > 0 ? `${formatDuration(plan.plannedCardioSeconds)} of cardio` : 'cardio');
   return `${plural(plan.exerciseCount, 'exercise')}, ${parts.join(' and ')}`;
+}
+
+/** What a plan asks of one exercise: "3 sets", or its cardio's "30 min at 10 km/h, 2% incline" ("Cardio" with no target). */
+export function planItemDetail(item: Pick<PlanItem, 'plannedSets' | 'target'> & { exercise: Pick<PlanItem['exercise'], 'kind'> }): string {
+  if (item.exercise.kind !== 'cardio') return plural(item.plannedSets, 'set');
+  return formatCardioTarget(item.target) || 'Cardio';
 }

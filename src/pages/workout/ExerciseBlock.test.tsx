@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { keys } from '@/data/queryClient';
 import type { CardioTarget, ExerciseKind, Settings, WorkoutExercise, WorkoutSet } from '@/data/types';
 import { ExerciseBlock, type WorkoutActions } from './ExerciseBlock';
+import type { RestFrom } from './SetTimers';
 
 const settings: Settings = { timeZone: 'Asia/Dubai', timeFormat: '24h', maxSessionMinutes: 180, inactivityMinutes: 60, maxPauseMinutes: 30 };
 
@@ -48,12 +49,12 @@ function actions(): WorkoutActions {
   };
 }
 
-function renderBlock(ex: WorkoutExercise, a: WorkoutActions, locked = false) {
+function renderBlock(ex: WorkoutExercise, a: WorkoutActions, locked = false, rest?: RestFrom) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(keys.settings, settings);
   return render(
     <QueryClientProvider client={client}>
-      <ExerciseBlock exercise={ex} number={1} expanded onExpand={() => {}} last={undefined} locked={locked} actions={a} />
+      <ExerciseBlock exercise={ex} number={1} expanded onExpand={() => {}} last={undefined} locked={locked} actions={a} rest={rest} />
     </QueryClientProvider>,
   );
 }
@@ -209,5 +210,49 @@ describe('ExerciseBlock, timed and cardio', () => {
       speedKmh: null,
       inclinePercent: null,
     });
+  });
+});
+
+describe('ExerciseBlock, timers', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the rest since the last done set beside the set, and none while paused', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-08T12:06:30Z') });
+    const rest = { doneAt: '2026-12-08T12:05:00Z', offsetMs: 0 };
+    const { unmount } = renderBlock(exercise([set(1, 'completed', 60, 10), set(2, 'planned')]), actions(), false, rest);
+    const current = screen.getByRole('listitem', { name: 'Set 2, current' });
+    expect(within(current).getByRole('timer')).toHaveTextContent('1:30');
+    act(() => vi.advanceTimersByTime(5000));
+    expect(within(current).getByRole('timer')).toHaveTextContent('1:35');
+    unmount();
+    renderBlock(exercise([set(1, 'completed', 60, 10), set(2, 'planned')]), actions(), true, rest);
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+  });
+
+  it('times a hold: Stop puts the time in the inputs, and Done while it runs records the time so far', () => {
+    // Clicks without user-event: its pauses wait on timers that are fake here.
+    vi.useFakeTimers({ now: new Date('2026-12-08T12:00:00Z') });
+    const a = actions();
+    renderBlock(exercise([set(1, 'planned'), set(2, 'planned')], 'timed', 'Plank'), a);
+    const current = screen.getByRole('listitem', { name: 'Set 1, current' });
+    fireEvent.click(within(current).getByRole('button', { name: 'Start timer' }));
+    act(() => vi.advanceTimersByTime(75_000));
+    expect(within(current).getByRole('timer', { name: 'Timer, 1:15' })).toBeInTheDocument();
+    fireEvent.click(within(current).getByRole('button', { name: 'Stop timer' }));
+    expect(within(current).getByLabelText('Minutes')).toHaveValue('1');
+    expect(within(current).getByLabelText('Seconds')).toHaveValue('15');
+    expect(a.completeSet).not.toHaveBeenCalled();
+
+    fireEvent.click(within(current).getByRole('button', { name: 'Start timer' }));
+    act(() => vi.advanceTimersByTime(42_000));
+    fireEvent.click(within(current).getByRole('button', { name: 'Done' }));
+    expect(a.completeSet).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ setNumber: 1 }), expect.objectContaining({ durationSeconds: 42 }));
+  });
+
+  it('offers no stopwatch for a strength set', () => {
+    renderBlock(exercise([set(1, 'planned')]), actions());
+    expect(screen.queryByRole('button', { name: 'Start timer' })).not.toBeInTheDocument();
   });
 });

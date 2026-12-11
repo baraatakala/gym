@@ -44,14 +44,21 @@ export interface SessionSummary {
   exerciseCount: number;
   completedExercises: number;
   skippedExercises: number;
+  /** Sets of strength and timed exercises. A block of cardio is not a set: it is counted below (UI-28). */
   completedSets: number;
   skippedSets: number;
   remainingSets: number;
+  /** Blocks of cardio (or their intervals) done, skipped and still to do. */
+  completedCardio: number;
+  skippedCardio: number;
+  remainingCardio: number;
   totalReps: number;
   volumeKg: number;
   /** Time of the completed timed and cardio sets, in seconds. */
   timedSeconds: number;
   distanceKm: number;
+  /** Typed in after the fact (UI-24): its sets carry the workout's end as their time, so set times mean nothing. */
+  loggedAfterwards: boolean;
 }
 
 /**
@@ -135,6 +142,26 @@ export interface PlanExercise {
   plannedSets: number;
   notes: string | null;
   target: CardioTarget;
+}
+
+/** A workout done without the app at hand, typed in afterwards (UI-24). */
+export interface PastWorkout {
+  title: string;
+  planId: number | null;
+  startedAt: string;
+  endedAt: string;
+  notes: string;
+  /** In order; each with at least one done set. */
+  exercises: { exerciseId: number; sets: SetValues[] }[];
+}
+
+/** One exercise of a plan, with its name: for plan cards, Today and an exercise's page. */
+export interface PlanItem {
+  planId: number;
+  position: number;
+  plannedSets: number;
+  target: CardioTarget;
+  exercise: { id: number; name: string; kind: ExerciseKind; primaryMuscle: string };
 }
 
 export interface PlanDetail {

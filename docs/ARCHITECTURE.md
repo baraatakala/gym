@@ -50,8 +50,9 @@ Conventions:
 - Prettier formats every source file (`npm run format`; `npm run check` fails on unformatted code). Markdown is
   wrapped by hand at 120 columns.
 - A source file stops at 450 lines of code (lint rule `max-lines`). Split a large screen by section, as
-  `pages/workout/` (live workout, exercise block, set editor) and `pages/progress/` (page, exercise trend and what
-  it shows for each kind of exercise, records, PDF) do.
+  `pages/workout/` (live workout, exercise block, set editor, timers), `pages/progress/` (page, exercise list, PDF),
+  `pages/exercises/` (library, an exercise's page, its chart and what it shows for each kind, the form, the menu)
+  and `pages/history/` (list, a workout's page and its parts, logging a past workout) do.
 
 ## Data flow
 
@@ -60,7 +61,8 @@ Conventions:
 estimated 1RM), so the UI never re-implements a business rule. `lib/fetchAll.ts` pages through results 1,000 rows at a
 time.
 
-**Writes** are either lifecycle RPCs (start, pause, resume, finish, cancel, add an exercise, save a plan) or plain
+**Writes** are either lifecycle RPCs (start, pause, resume, finish, cancel, add an exercise, save a plan, log a past
+workout) or plain
 table writes that database triggers validate (recording a set, renaming, notes, body weight, discarding a workout
 with no set done). If the database refuses,
 the error is mapped to a sentence by `lib/errors.ts`, keyed on constraint names and the messages the guards raise.
@@ -103,15 +105,22 @@ notice (expired or cancelled), or a redirect to the history detail (completed).
   targets (UI-26).
 - **Locking.** While paused, every input and action in the blocks is disabled; the database would refuse the write
   anyway.
+- **Counts.** A workout's sets and its cardio are counted apart (`lib/workoutCounts.ts`, UI-28): "14 sets and the
+  cardio left", "4 of 18 sets done, cardio to do".
+- **Timers.** The current set shows the rest since the last done set, on the server's clock, for up to 30 minutes
+  (`restSeconds` in `lib/workoutClock.ts`). A timed or cardio set has a stopwatch that fills in its minutes and
+  seconds (`pages/workout/SetTimers.tsx`). Neither is stored: a reload stops the stopwatch, and nothing is saved
+  until Done.
 
 ## Analytics and reports
 
 `data/analytics.ts` loads `workout_set_log` and `workout_session_overview` for the chosen dataset (real or demo,
-never both). `lib/analytics.ts` holds pure functions: period buckets (weeks start on Monday, in the tracker's time
+never both), and one exercise's sets for its page. `lib/analytics.ts` holds pure functions: period buckets (weeks start on Monday, in the tracker's time
 zone), totals, breakdowns by muscle, exercise or plan, per-exercise history and records (weight and reps for
-strength, time, distance and speed for timed and cardio). `pages/progress/exerciseView.ts` decides, by the kind of
-exercise, the chart, the columns and the records Progress shows, and its PDF prints the same. `lib/range.ts` resolves
-date range presets and custom ranges.
+strength, time, distance and speed for timed and cardio). `lib/exerciseTrends.ts` gives each exercise's latest
+result and its change over the range, for Progress's exercise list and its PDF, and an exercise's workouts for its
+page. `pages/exercises/exerciseView.ts` decides, by the kind of exercise, the chart, the columns and the records an
+exercise's page shows. `lib/range.ts` resolves date range presets and custom ranges.
 
 Charts (`components/charts`) are SVG: `ColumnChart` (periods), `LineChart` (time series), `BarList` (ranked
 breakdowns). Every chart sits in a `ChartFrame` with a "Show table" switch that renders the same data in a
@@ -119,12 +128,14 @@ breakdowns). Every chart sits in a `ChartFrame` with a "Show table" switch that 
 
 `lib/pdf.ts` builds a report (title, filters line, facts, bar chart, tables, notes, page numbers). jsPDF is imported
 dynamically, so it is downloaded only when someone exports. Each screen fills the report with the numbers it shows:
-History in `HistoryPage.tsx`, a workout in `SessionDetailPage.tsx`, Progress in `pages/progress/progressReport.ts`.
+History in `pages/history/HistoryPage.tsx`, a workout in `pages/history/SessionDetailPage.tsx` (its facts and tables
+come from `sessionParts.ts`, which the screen uses too), Progress in `pages/progress/progressReport.ts`.
 
 ## Routing
 
-`src/router.tsx` defines the tree. The Progress page (`pages/progress/`) is lazy-loaded; the other screens are in the
-main bundle because they are small and used every session. Route errors render `RouteErrorScreen`, which offers a
+`src/router.tsx` defines the tree. Progress (`pages/progress/`) and an exercise's page
+(`pages/exercises/ExercisePage.tsx`) hold most of the chart code, so they are lazy-loaded; the other screens are in
+the main bundle because they are small and used every session. Route errors render `RouteErrorScreen`, which offers a
 reload when a deployment replaced the chunk the browser asked for (the browser check `new-version` proves it).
 
 ## Time and formatting
@@ -133,8 +144,8 @@ reload when a deployment replaced the chunk the browser asked for (the browser c
   week starts.
 - `lib/format.ts`: `createFormatters({ timeZone, hour12 })` returns date and time formatters for the chosen clock;
   numbers and kilograms use `en-US` grouping (`1,234.5`). `formatSetValues` writes a set of any kind ("80 kg × 5",
-  "1:30", "5 km in 30:00 at 10 km/h, 2% incline"); `formatCardioTarget` and `planContents` write a plan's cardio
-  and contents.
+  "1:30", "5 km in 30:00 at 10 km/h, 2% incline"); `formatCardioTarget`, `planContents` and `planItemDetail`
+  write a plan's cardio, its contents and each of its exercises ("3 sets", or a cardio target).
 - `lib/exerciseText.ts`: exercise names and muscle groups as they are saved (UI-23).
 - `lib/labels.ts`: words for statuses and exercise kinds, the list of kinds, and what a set is called.
 

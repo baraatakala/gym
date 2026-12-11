@@ -180,10 +180,11 @@ describe('read models', () => {
                update workout_sets set duration_seconds = 600, distance_km = 2 where id = ${sets['Treadmill Run']![1]};
                update workout_sets set status = 'completed', duration_seconds = 60 where id = ${sets['Plank']![0]};`);
     const overview = await get(
-      `select completed_sets, total_reps, volume_kg::float8 as volume_kg, timed_seconds, distance_km::float8 as distance_km
+      `select completed_sets, completed_cardio, total_reps, volume_kg::float8 as volume_kg, timed_seconds, distance_km::float8 as distance_km
        from workout_session_overview where id = ${sid}`,
     );
-    expect(overview).toEqual({ completed_sets: 2, total_reps: 0, volume_kg: 0, timed_seconds: 1560, distance_km: 4.25 });
+    // The run is counted apart from the sets since 20261211103154_count_cardio_apart_from_sets.
+    expect(overview).toEqual({ completed_sets: 1, completed_cardio: 1, total_reps: 0, volume_kg: 0, timed_seconds: 1560, distance_km: 4.25 });
   });
 
   it('exercise_catalog shows the kind', async () => {

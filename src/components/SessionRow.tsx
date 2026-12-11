@@ -34,7 +34,8 @@ export function SessionRow({ session }: { session: SessionSummary }) {
               {fmt.time(session.startedAt)}
             </span>
             <span>{formatDuration(session.activeSeconds)}</span>
-            <span>{plural(session.completedSets, 'set')} done</span>
+            {/* A run is not a set (UI-28): a workout of only cardio shows its time or distance instead. */}
+            {(session.completedSets > 0 || session.completedCardio === 0) && <span>{plural(session.completedSets, 'set')} done</span>}
             {session.volumeKg > 0 && <span>{formatKg(session.volumeKg, 0)}</span>}
             {session.distanceKm > 0 ? (
               <span>{formatDistance(session.distanceKm)}</span>

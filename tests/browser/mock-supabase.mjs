@@ -300,7 +300,7 @@ export function createState(now) {
   weights.push({ id: wid, measured_at: iso(now - 5 * DAY), weight_kg: 90, notes: null, is_demo: true });
 
   const settings = { id: true, timezone: 'Asia/Dubai', time_format: '24h', max_session_minutes: 180, inactivity_timeout_minutes: 60, max_pause_minutes: 30 };
-  return { exercises: [...exercises, run, plank], plans, sessions, wex, weights, settings, activeId, setId: () => setId++, savedPlans: [] };
+  return { exercises: [...exercises, run, plank], plans, sessions, wex, weights, settings, activeId, setId: () => setId++, savedPlans: [], loggedWorkouts: [] };
 }
 
 function exerciseStatus(sets) {
@@ -310,6 +310,8 @@ function exerciseStatus(sets) {
   if (planned > 0) return done > 0 ? 'in_progress' : 'in_progress';
   return done > 0 ? 'completed' : 'skipped';
 }
+
+const isCardio = (x) => x.we.exercise.kind === 'cardio';
 
 function views(state, now) {
   for (const we of state.wex) we.status = exerciseStatus(we.sets);
@@ -408,13 +410,18 @@ function views(state, now) {
       exercise_count: list.length,
       completed_exercises: list.filter((w) => w.status === 'completed').length,
       skipped_exercises: list.filter((w) => w.status === 'skipped').length,
-      completed_sets: done.length,
-      skipped_sets: sets.filter((x) => x.status === 'skipped').length,
-      remaining_sets: sets.filter((x) => x.status === 'planned').length,
+      // A block of cardio is not a set: it has counts of its own (UI-28).
+      completed_sets: done.filter((x) => !isCardio(x)).length,
+      skipped_sets: sets.filter((x) => x.status === 'skipped' && !isCardio(x)).length,
+      remaining_sets: sets.filter((x) => x.status === 'planned' && !isCardio(x)).length,
       total_reps: done.reduce((t, x) => t + (x.reps ?? 0), 0),
       volume_kg: r2(done.filter((x) => x.we.exercise.kind === 'strength' && !x.we.exercise.is_bodyweight).reduce((t, x) => t + x.weight_kg * x.reps, 0)),
       timed_seconds: done.reduce((t, x) => t + (x.duration_seconds ?? 0), 0),
       distance_km: Math.round(done.reduce((t, x) => t + (x.distance_km ?? 0), 0) * 1000) / 1000,
+      completed_cardio: done.filter(isCardio).length,
+      skipped_cardio: sets.filter((x) => x.status === 'skipped' && isCardio(x)).length,
+      remaining_cardio: sets.filter((x) => x.status === 'planned' && isCardio(x)).length,
+      logged_afterwards: s.logged_afterwards ?? false,
     };
   });
   const real = overview.filter((o) => !o.is_demo);
@@ -476,10 +483,26 @@ function views(state, now) {
     history_count: 0,
     last_performed_at: null,
   });
+  // Each plan's exercises in order, with the exercise embedded as PostgREST would (exercise:exercises(...)).
+  const planItems = state.plans.flatMap((p) =>
+    p.items.map((i) => {
+      const e = byId.get(i.exercise_id);
+      return {
+        workout_plan_id: p.id,
+        position: i.position,
+        planned_sets: i.planned_sets,
+        target_duration_seconds: i.target_duration_seconds ?? null,
+        target_speed_kmh: i.target_speed_kmh ?? null,
+        target_incline_percent: i.target_incline_percent ?? null,
+        exercise: e ? { id: e.id, name: e.name, kind: e.kind, primary_muscle: e.primary_muscle } : null,
+      };
+    }),
+  );
   return {
     workout_session_overview: overview,
     workout_set_log: setLog,
     workout_plan_overview: planOverview,
+    workout_plan_exercises: planItems,
     exercise_catalog: catalog,
     workout_exercises: state.wex,
     workout_plans: state.plans,
@@ -589,6 +612,57 @@ export async function installMock(context, { project, now = Date.now(), state = 
       if (fn === 'complete_workout_session' && s) {
         for (const we of state.wex.filter((w) => w.session_id === s.id)) for (const x of we.sets) if (x.status === 'planned') x.status = 'skipped';
         Object.assign(s, { status: 'completed', ended_at: new Date(t).toISOString() });
+      }
+      if (fn === 'log_past_workout') {
+        // The database's rules for time are not imitated, except that a logged workout has ended.
+        if (Date.parse(body.p_ended_at) > t) return json({ code: 'P0001', message: 'Only a workout that has already ended can be logged' }, 400);
+        state.loggedWorkouts.push(body);
+        const id = Math.max(...state.sessions.map((x) => x.id)) + 1;
+        const plan = state.plans.find((p) => p.id === body.p_plan_id);
+        state.sessions.push({
+          id,
+          title: body.p_title?.trim() || plan?.name || 'Workout',
+          status: 'completed',
+          workout_plan_id: body.p_plan_id ?? null,
+          is_demo: false,
+          notes: body.p_notes?.trim() || null,
+          started_at: new Date(body.p_started_at).toISOString(),
+          ended_at: new Date(body.p_ended_at).toISOString(),
+          last_activity_at: new Date(body.p_ended_at).toISOString(),
+          paused_at: null,
+          accumulated_pause_seconds: 0,
+          expiry_reason: null,
+          logged_afterwards: true,
+        });
+        let weId = Math.max(...state.wex.map((w) => w.id));
+        body.p_exercises.forEach((item, i) => {
+          const e = state.exercises.find((x) => x.id === item.exercise_id);
+          state.wex.push({
+            id: ++weId,
+            session_id: id,
+            position: i + 1,
+            planned_sets: item.sets.length,
+            status: 'pending',
+            notes: null,
+            target_duration_seconds: null,
+            target_speed_kmh: null,
+            target_incline_percent: null,
+            exercise: { id: e.id, name: e.name, primary_muscle: e.primary_muscle, equipment: e.equipment, is_bodyweight: e.is_bodyweight, kind: e.kind },
+            sets: item.sets.map((v, j) => ({
+              id: state.setId(),
+              set_number: j + 1,
+              status: 'completed',
+              weight_kg: v.weight_kg ?? null,
+              reps: v.reps ?? null,
+              duration_seconds: v.duration_seconds ?? null,
+              distance_km: v.distance_km ?? null,
+              speed_kmh: v.speed_kmh ?? null,
+              incline_percent: v.incline_percent ?? null,
+              performed_at: new Date(body.p_ended_at).toISOString(),
+            })),
+          });
+        });
+        return json(id);
       }
       if (fn === 'save_workout_plan') {
         // Kept as sent, for checks to read; the plan list then shows the saved plan.

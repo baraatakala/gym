@@ -1,15 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Play } from 'lucide-react';
+import { History, Play } from 'lucide-react';
 import { useActiveSession, useRecentSessions, useStartWorkout } from '@/data/workouts';
-import { usePlans } from '@/data/plans';
+import { usePlanItems, usePlans } from '@/data/plans';
 import { useSetLog } from '@/data/analytics';
 import { useAddWeight, useBodyWeights } from '@/data/bodyWeight';
 import { useFormatters, useSettings } from '@/data/settings';
-import type { BodyWeightEntry, SessionSummary } from '@/data/types';
+import type { BodyWeightEntry, PlanSummary, SessionSummary } from '@/data/types';
 import { summarize } from '@/lib/analytics';
 import { periodStart } from '@/lib/dates';
-import { formatClock, formatDistance, formatDuration, formatKg, formatNumber, planContents } from '@/lib/format';
+import { formatClock, formatDistance, formatDuration, formatKg, formatNumber, planContents, plural } from '@/lib/format';
+import { planRotation } from '@/lib/planOrder';
 import { expiryReasonText } from '@/lib/labels';
 import { liveActiveSeconds, secondsUntilExpiry } from '@/lib/workoutClock';
 import { useNow } from '@/hooks/useNow';
@@ -20,6 +21,7 @@ import { EmptyState, ErrorState, Spinner } from '@/components/ui/feedback';
 import { PageHeader, SectionTitle } from '@/components/ui/PageHeader';
 import { Badge } from '@/components/ui/Badge';
 import { SessionRow } from '@/components/SessionRow';
+import { PlanExerciseList } from '@/components/PlanExerciseList';
 import { StartEmptyWorkout } from '@/components/StartEmptyWorkout';
 import { toast } from '@/lib/toast';
 import { controlClass } from '@/components/ui/fields';
@@ -61,7 +63,9 @@ function ActiveWorkoutPanel({ session }: { session: SessionSummary }) {
   const fmt = useFormatters();
   const { data: settings } = useSettings();
   const remaining = secondsUntilExpiry(session, now);
-  const total = session.completedSets + session.skippedSets + session.remainingSets;
+  // A run is not a set (UI-28): the cardio has its own count.
+  const sets = session.completedSets + session.skippedSets + session.remainingSets;
+  const cardio = session.completedCardio + session.skippedCardio + session.remainingCardio;
   return (
     <section aria-labelledby="active-title" className="rounded-2xl border-2 border-now bg-now-soft p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -76,13 +80,24 @@ function ActiveWorkoutPanel({ session }: { session: SessionSummary }) {
           <span className="num block text-[56px] leading-none">{formatClock(liveActiveSeconds(session, now))}</span>
           <span className="text-[14px] text-ink-2">active time</span>
         </p>
-        <p>
-          <span className="num block text-[32px] leading-none">
-            {session.completedSets}
-            <span className="text-ink-2"> / {total}</span>
-          </span>
-          <span className="text-[14px] text-ink-2">sets done</span>
-        </p>
+        {(sets > 0 || cardio === 0) && (
+          <p>
+            <span className="num block text-[32px] leading-none">
+              {session.completedSets}
+              <span className="text-ink-2"> / {sets}</span>
+            </span>
+            <span className="text-[14px] text-ink-2">sets done</span>
+          </p>
+        )}
+        {cardio > 0 && (
+          <p>
+            <span className="num block text-[32px] leading-none">
+              {session.completedCardio}
+              <span className="text-ink-2"> / {cardio}</span>
+            </span>
+            <span className="text-[14px] text-ink-2">cardio done</span>
+          </p>
+        )}
       </div>
       {session.expiresAt && session.expiryReason && settings && remaining !== null && (
         <p className={cx('mt-4 text-[15px]', remaining < 600 ? 'font-semibold text-warn' : 'text-ink-2')}>
@@ -96,21 +111,29 @@ function ActiveWorkoutPanel({ session }: { session: SessionSummary }) {
   );
 }
 
+/** Plans in rotation: the one done longest ago is up next, with its exercises; the others below it. */
 function StartSection() {
   const plans = usePlans();
+  const items = usePlanItems();
   const start = useStartWorkout();
   const navigate = useNavigate();
   const fmt = useFormatters();
-  const activePlans = plans.data?.filter((p) => p.isActive) ?? [];
+  const [next, ...others] = planRotation(plans.data ?? []);
+  const startPlan = (plan: PlanSummary) => start.mutate({ planId: plan.id }, { onSuccess: (id) => navigate(`/workout/${id}`) });
+  const starting = (plan: PlanSummary) => start.isPending && start.variables !== undefined && 'planId' in start.variables && start.variables.planId === plan.id;
+  const lastDone = (plan: PlanSummary) =>
+    plan.lastStartedAt ? `Last done ${fmt.dayYear(plan.lastStartedAt)}, ${plural(plan.sessionCount, 'time')} in all` : 'Not done yet';
 
   return (
     <section aria-labelledby="start-title">
-      <SectionTitle id="start-title">Start a workout</SectionTitle>
+      <SectionTitle id="start-title" aside={next && others.length > 0 ? 'The plan done longest ago' : undefined}>
+        {next ? 'Up next' : 'Start a workout'}
+      </SectionTitle>
       {plans.isPending ? (
         <Spinner />
       ) : plans.isError ? (
         <ErrorState error={plans.error} onRetry={() => plans.refetch()} />
-      ) : activePlans.length === 0 ? (
+      ) : !next ? (
         <EmptyState
           title="No plans yet"
           action={
@@ -122,29 +145,54 @@ function StartSection() {
           A plan lists the exercises and how many sets of each. Starting it creates the workout for you.
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
-          {activePlans.map((plan) => (
-            <li key={plan.id} className="flex items-center gap-4 py-4">
-              <div className="min-w-0 flex-1">
-                <p className="text-[18px] font-bold [font-stretch:85%]">{plan.name}</p>
-                <p className="text-[14px] text-ink-2">{planContents(plan)}</p>
-                <p className="text-[14px] text-ink-2">{plan.lastStartedAt ? `Last done ${fmt.dayYear(plan.lastStartedAt)}` : 'Not done yet'}</p>
-              </div>
-              <Button
-                variant="primary"
-                icon={<Play className="size-4" aria-hidden />}
-                loading={start.isPending && start.variables && 'planId' in start.variables && start.variables.planId === plan.id}
-                disabled={start.isPending || plan.exerciseCount === 0}
-                onClick={() => start.mutate({ planId: plan.id }, { onSuccess: (id) => navigate(`/workout/${id}`) })}
-              >
-                Start
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="rounded-2xl border border-line-strong p-5 sm:p-6">
+            <p className="text-[26px] leading-tight font-bold [font-stretch:80%]">{next.name}</p>
+            <p className="mt-1 text-[15px] text-ink-2">
+              {planContents(next)}. {lastDone(next)}.
+            </p>
+            {items.data && <PlanExerciseList className="mt-4" items={items.data.filter((i) => i.planId === next.id)} />}
+            <Button
+              variant="primary"
+              size="lg"
+              className="mt-5 w-full sm:w-auto"
+              icon={<Play className="size-5" aria-hidden />}
+              loading={starting(next)}
+              disabled={start.isPending || next.exerciseCount === 0}
+              onClick={() => startPlan(next)}
+            >
+              Start {next.name}
+            </Button>
+          </div>
+          {others.length > 0 && (
+            <ul className="mt-4 divide-y divide-line border-y border-line" aria-label="Other plans">
+              {others.map((plan) => (
+                <li key={plan.id} className="flex items-center gap-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[17px] font-bold [font-stretch:85%]">{plan.name}</p>
+                    <p className="text-[14px] text-ink-2">{planContents(plan)}</p>
+                    <p className="text-[14px] text-ink-2">{lastDone(plan)}</p>
+                  </div>
+                  <Button
+                    icon={<Play className="size-4" aria-hidden />}
+                    loading={starting(plan)}
+                    disabled={start.isPending || plan.exerciseCount === 0}
+                    onClick={() => startPlan(plan)}
+                    aria-label={`Start ${plan.name}`}
+                  >
+                    Start
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap gap-2">
         <StartEmptyWorkout disabled={start.isPending} />
+        <ButtonLink to="/history/log" icon={<History className="size-5" aria-hidden />}>
+          Log a past workout
+        </ButtonLink>
       </div>
     </section>
   );
@@ -198,15 +246,17 @@ function ThisWeek() {
       ) : !s ? (
         <Spinner />
       ) : (
-        <dl className="grid grid-cols-3 gap-4 border-y border-line py-4">
+        <dl className={cx('grid gap-4 border-y border-line py-4', s.cardioSeconds > 0 ? 'grid-cols-2' : 'grid-cols-3')}>
           <Stat label="Workouts" value={formatNumber(s.workouts, 0)} />
           <Stat label="Sets done" value={formatNumber(s.completedSets, 0)} />
           <Stat label="Volume, kg" value={formatNumber(s.volumeKg, 0)} />
+          {s.cardioSeconds > 0 && <Stat label="Cardio" value={formatDuration(s.cardioSeconds)} />}
         </dl>
       )}
       <p className="mt-2 text-[13px] text-ink-2">
-        Completed sets from finished workouts. Volume counts loaded exercises only.
-        {s && s.timedSeconds > 0 && ` Timed and cardio: ${formatDuration(s.timedSeconds)}${s.distanceKm > 0 ? `, ${formatDistance(s.distanceKm)}` : ''}.`}
+        From finished workouts. Cardio counts by its time, not as sets; volume counts loaded exercises only.
+        {s && s.distanceKm > 0 && ` Distance: ${formatDistance(s.distanceKm)}.`}
+        {s && s.timedSeconds > s.cardioSeconds && ` Timed holds: ${formatDuration(s.timedSeconds - s.cardioSeconds)}.`}
       </p>
     </section>
   );

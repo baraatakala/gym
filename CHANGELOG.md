@@ -5,6 +5,45 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-11
+
+A redesign of the daily flow: log a workout done without the app, a page for each exercise, timers in the
+workout, and cardio counted by its time everywhere (UI-24 and UI-28 in
+[docs/AUDIT_LEDGER.md](docs/AUDIT_LEDGER.md#interface-review-2026-12-08)).
+
+### Added
+
+- Log a past workout (UI-24), from History or Today: the date, the time it started and how long it lasted, a plan
+  to fill in its exercises (or exercises added one by one), and the sets that were done. It is saved as a finished
+  workout, marked "Logged afterwards", and counts toward progress on its day. Its sets have no time of their own;
+  to correct one, delete the workout and log it again. Migration `20261211103318_log_past_workouts`, applied to
+  production on 2026-12-11 with the owner's approval.
+- A page for each exercise, opened from Exercises, Progress or a workout: how often and how much it was done, its
+  trend in a sentence, its chart and records, every workout with it, and the plans it is in. Edit, archive and
+  delete are there too.
+- A stopwatch on timed and cardio sets: "Start timer", then "Stop timer" fills in the time. Done while it runs
+  records the time so far.
+- The rest since your last set shows beside the current set, for up to 30 minutes.
+- Today shows the plan up next (the one done longest ago) with its exercises, and the other plans to start
+  instead, with a link to log a past workout.
+- Plans lists each plan's exercises with their sets or cardio target.
+- Progress: a Cardio total and a Cardio measure per week or month, Cardio and Distance columns in the period
+  table, and a list of every exercise with its latest result and change in the range, each opening the
+  exercise's page. The PDF report has the same list.
+
+### Changed
+
+- Progress no longer has the exercise picker and the records table: they are on each exercise's page.
+- A workout's page links each exercise to its page, and shows its cardio and timed holds apart from its sets.
+- The plan editor offers "Add note" instead of an empty note field under every exercise.
+
+### Fixed
+
+- A block of cardio was counted as a set in the counts for a whole workout: "4 of 19 sets done" for a plan of 18
+  sets and a run (UI-28). Sets and cardio are now counted apart everywhere: "14 sets and the cardio left", "4 of
+  18 sets done, cardio to do". Migration `20261211103154_count_cardio_apart_from_sets`, applied to production on
+  2026-12-11 with the owner's approval.
+
 ## [1.3.0] - 2026-12-11
 
 Cardio is planned and recorded by time, speed and incline, not sets (UI-26 in

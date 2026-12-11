@@ -67,10 +67,11 @@ mode, against mocked data ([TESTING.md](TESTING.md#browser-check)).
 | UI-21 | Low | Found 2026-12-10 in an outside review of the owner's data: Hamstring Curl's best estimated 1RM, 36 kg, sat next to a heaviest set of 36 kg × 15 and looked wrong. It was right: sets over 12 reps get no estimate, so it came from 27 kg × 10 (27 × (1 + 10/30) = 36). Nothing said so. | The rule is unchanged. Progress names the set each best estimate came from ("from 27 kg × 10") beside the chart, in the records table and in the PDF, and the chart's description says the estimate can come from a lighter set. Test: `analytics.test.ts` "UI-21". | Fixed |
 | UI-22 | Low | Found in the same review: an exercise done once drew a "trend" of a single point. | With fewer than two workouts in the range, Progress says "No trend yet", gives the date, and still lists the results and records. Browser `timed-and-cardio`. | Fixed |
 | UI-23 | Low | Found in the same review: names typed in a hurry ("hack squat", "Seated Calf Raise Machine.") and one muscle under several spellings ("quads" and "quadriceps", "tricep", "Shoulder"), so "Sets by muscle" split one group into rows. The "character-rendering issue" the review reported in a muscle label was not reproducible: the stored text was plain ASCII, and the PDFs' font covers it. | Migration `…tidy_exercise_names_and_muscles` tidied the production library (approved by the owner on 2026-12-10); workouts keep their links, so history shows the new names. The exercise form saves names in title case and muscles as one of 15 standard groups (`lib/exerciseText.ts`), and shows what it will save. Tests: `exercise-tidy.test.ts`, `exerciseText.test.ts`, browser `timed-and-cardio`. | Fixed |
-| UI-24 | Medium | Found 2026-12-10: a workout done without the app at hand can only be recorded as happening now, because a workout starts at the server's time (AUD-06). The owner's leg workout needed three data corrections in production (ENG-06). | Open: a way to log a past workout (date, start time, duration) under the same rules for its sets. | Open |
+| UI-24 | Medium | Found 2026-12-10: a workout done without the app at hand can only be recorded as happening now, because a workout starts at the server's time (AUD-06). The owner's leg workout needed three data corrections in production (ENG-06). | Migration `20261211103318_log_past_workouts` (applied 2026-12-11, approved by the owner): `log_past_workout` saves a finished workout with the date, start and length typed in, in one transaction, under a live workout's rules (it has ended, lasts at most the maximum, ends by midnight, overlaps no other workout, each set records its exercise's measure). Its sets carry the workout's end as their time and `logged_afterwards` says so; the app shows no set times for it. It is closed like any finished workout and can be deleted, to log it again. Every other insert still starts now. History and Today offer "Log a past workout" (`pages/history/LogWorkoutPage.tsx`). Tests: `past-workouts.test.ts`, `pastWorkout.test.ts`, `sessionParts.test.ts`, browser `log-past-workout`. | Fixed |
 | UI-25 | Low | Found while adding the exercise type choice: the options of every segmented control (Progress, body weight, settings, the exercise form) were 36 px tall, below the 44 px minimum. | The options are 44 px tall. Browser `progress` measures them: it failed with the old style ("36, 36, … px tall") and passes now. | Fixed |
 | UI-26 | High | Found by the owner on 2026-12-11: adding Running to a plan asked for "Sets 1", with nowhere to set the time or the treadmill's speed and incline, and a cardio set could not record them either. Cardio had been modelled as sets of time, like a plank. | Migration `20261210220337_cardio_time_speed_and_incline` (applied 2026-12-11, approved by the owner): a plan's cardio is one set with an optional time, speed and incline (only cardio has them), copied into the workout when it starts; a cardio set records speed and incline; an exercise in a plan keeps its kind; the views give the entered (else derived) speed and count a plan's cardio by time. The plan editor and the add-exercise dialog ask cardio for time, speed and incline instead of sets; the workout fills them in from the plan and names no "Set 1". Tests: `cardio-targets.test.ts`, `setInput.test.ts`, `format.test.ts`, `AddExerciseDialog.test.tsx`, `ExerciseBlock.test.tsx`, browser `plan-cardio` and `timed-and-cardio`. | Fixed |
 | UI-27 | Low | Found while fixing UI-26: the add-exercise dialog kept the exercise just added chosen, with its values, when it opened again; in a plan, "Add to plan" stayed enabled for an exercise already in it. | Each opening starts afresh. `AddExerciseDialog.test.tsx` "starts afresh…" failed before the change and passes after it. | Fixed |
+| UI-28 | Medium | Found while fixing UI-26: a block of cardio is a row in `workout_sets`, so the counts for a whole workout still called it a set. A plan of 18 sets and a run said "4 of 19 sets done" and "15 sets left", History and a workout's page counted the run among the sets done, and Progress had no total for cardio. | Migration `20261211103154_count_cardio_apart_from_sets` (applied 2026-12-11, approved by the owner): `workout_session_overview` counts the sets of strength and timed exercises, and cardio apart (`completed_cardio`, `skipped_cardio`, `remaining_cardio`). The workout page, the running-workout bar and Today say "14 sets and the cardio left", "4 of 18 sets done, cardio to do"; History counts no run as a set; a workout's page and Progress show cardio by its time, and timed holds apart. Tests: `cardio-counts.test.ts` (its "before" test shows the old count), `workoutCounts.test.ts`, `historyTotals.test.ts`, `sessionParts.test.ts`, browser `today`, `workout-detail`, `progress`, `timed-and-cardio`. | Fixed |
 
 ## Engineering review (2026-12-09)
 
@@ -89,9 +90,9 @@ Asked for by the owner after the first release, so that new features do not caus
 
 ## Accepted advisor notices
 
-Supabase's advisors report these. They are expected and accepted (checked 2026-12-11, after migrations 8 to 12 and
-again after migration 13: the same four notices; `workout_sessions_started_at_idx`, reported as unused on 2026-12-08,
-is in use now).
+Supabase's advisors report these. They are expected and accepted (checked 2026-12-11, after migrations 8 to 12,
+after migration 13, and after migrations 14 and 15: the same four notices; `workout_sessions_started_at_idx`,
+reported as unused on 2026-12-08, is in use now).
 
 | Level | Notice | Object | Why it is accepted |
 |---|---|---|---|
@@ -102,7 +103,6 @@ is in use now).
 
 ## Open findings
 
-- UI-24: logging a past workout. Until it exists, a workout done without the app needs a data correction
-  ([MIGRATIONS.md](MIGRATIONS.md#rules), rule 7).
+None.
 
 Configuration that only the owner can do is listed in [HANDOFF.md](HANDOFF.md#open-items).

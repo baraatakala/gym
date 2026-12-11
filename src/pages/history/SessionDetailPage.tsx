@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { ChevronLeft, FileDown, Pencil, Trash2 } from 'lucide-react';
 import { useDeleteSession, useSession, useSessionLog, useUpdateSessionDetails, type LoggedSet } from '@/data/workouts';
 import { useFormatters } from '@/data/settings';
 import type { ExerciseKind, SessionSummary } from '@/data/types';
-import { formatClock, formatDistance, formatDuration, formatKg, formatNumber, formatSetValues, formatSpeed, formatTimed } from '@/lib/format';
+import { formatKg, formatNumber, formatSetValues, formatSpeed, formatTimed } from '@/lib/format';
+import { anythingDone } from '@/lib/workoutCounts';
 import { cx } from '@/lib/cx';
 import { EXERCISE_KIND, sessionStatusLabel } from '@/lib/labels';
 import { createReport, pdfFileName } from '@/lib/pdf';
@@ -14,114 +15,15 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { ErrorState, PageLoader } from '@/components/ui/feedback';
 import { TextAreaField, TextField } from '@/components/ui/fields';
-import { DemoBadge, SessionStatusBadge } from '@/components/ui/Badge';
+import { Badge, DemoBadge, SessionStatusBadge } from '@/components/ui/Badge';
 import { toast } from '@/lib/toast';
-import { NotFoundPage } from './NotFoundPage';
+import { NotFoundPage } from '@/pages/NotFoundPage';
+import { footnote, groupByExercise, pdfTable, sessionFacts, SET_STATUS_TEXT, type ExerciseGroup } from './sessionParts';
 
 export function SessionDetailPage() {
   const id = Number(useParams().id);
   if (!Number.isInteger(id) || id <= 0) return <NotFoundPage />;
   return <SessionDetail key={id} id={id} />;
-}
-
-interface ExerciseGroup {
-  workoutExerciseId: number;
-  name: string;
-  muscle: string;
-  equipment: string | null;
-  isBodyweight: boolean;
-  kind: ExerciseKind;
-  status: string;
-  sets: LoggedSet[];
-}
-
-function groupByExercise(log: readonly LoggedSet[]): ExerciseGroup[] {
-  const groups = new Map<number, ExerciseGroup>();
-  for (const s of log) {
-    const g = groups.get(s.workoutExerciseId) ?? {
-      workoutExerciseId: s.workoutExerciseId,
-      name: s.exerciseName,
-      muscle: s.muscle,
-      equipment: s.equipment,
-      isBodyweight: s.isBodyweight,
-      kind: s.kind,
-      status: s.exerciseStatus,
-      sets: [],
-    };
-    g.sets.push(s);
-    groups.set(s.workoutExerciseId, g);
-  }
-  return [...groups.values()];
-}
-
-const SET_STATUS_TEXT = { completed: 'Done', skipped: 'Skipped', planned: 'Not done' } as const;
-
-const blank = (value: number | null, text: (v: number) => string | number) => (value !== null ? text(value) : '');
-
-/** The PDF table of one exercise: the columns its kind records. "Done at" is the time of day. */
-function pdfTable(ex: ExerciseGroup, time: (iso: string) => string): { head: string[]; rows: (string | number)[][]; numeric: number[] } {
-  const done = (s: LoggedSet) => (s.status === 'completed' ? s : null);
-  const at = (s: LoggedSet) => (s.performedAt ? time(s.performedAt) : '');
-  if (ex.kind === 'strength') {
-    return {
-      head: ['Set', 'Status', 'Weight (kg)', 'Reps', 'Volume (kg)', 'Est. 1RM (kg)', 'Done at'],
-      rows: ex.sets.map((s) => [
-        s.setNumber,
-        SET_STATUS_TEXT[s.status],
-        blank(done(s)?.weightKg ?? null, (v) => formatNumber(v, 2)),
-        blank(done(s)?.reps ?? null, (v) => v),
-        blank(s.volumeKg, (v) => formatNumber(v, 1)),
-        blank(s.e1rmKg, (v) => formatNumber(v, 1)),
-        at(s),
-      ]),
-      numeric: [2, 3, 4, 5, 6],
-    };
-  }
-  if (ex.kind === 'cardio') {
-    return {
-      head: ['Interval', 'Status', 'Time', 'Distance (km)', 'Speed (km/h)', 'Incline (%)', 'Done at'],
-      rows: ex.sets.map((s) => [
-        s.setNumber,
-        SET_STATUS_TEXT[s.status],
-        blank(done(s)?.durationSeconds ?? null, formatClock),
-        blank(done(s)?.distanceKm ?? null, (v) => formatNumber(v, 3)),
-        blank(s.speedKmh, (v) => formatNumber(v, 1)),
-        blank(done(s)?.inclinePercent ?? null, (v) => formatNumber(v, 1)),
-        at(s),
-      ]),
-      numeric: [2, 3, 4, 5, 6],
-    };
-  }
-  return {
-    head: ['Set', 'Status', 'Time', 'Done at'],
-    rows: ex.sets.map((s) => [s.setNumber, SET_STATUS_TEXT[s.status], blank(done(s)?.durationSeconds ?? null, formatClock), at(s)]),
-    numeric: [2, 3],
-  };
-}
-
-/** The headline numbers, on the page and in its PDF. Reps and volume are left out of a workout of only timed and cardio sets. */
-function sessionFacts(session: SessionSummary): { label: string; value: string; note?: string }[] {
-  const facts = [
-    { label: 'Active time', value: formatDuration(session.activeSeconds) },
-    { label: 'Sets done', value: formatNumber(session.completedSets, 0), note: session.skippedSets ? `${session.skippedSets} skipped` : undefined },
-  ];
-  if (session.totalReps > 0 || session.timedSeconds === 0) {
-    facts.push({ label: 'Reps', value: formatNumber(session.totalReps, 0) }, { label: 'Volume', value: formatKg(session.volumeKg, 0) });
-  }
-  if (session.timedSeconds > 0) facts.push({ label: 'Timed and cardio', value: formatDuration(session.timedSeconds) });
-  if (session.distanceKm > 0) facts.push({ label: 'Distance', value: formatDistance(session.distanceKm) });
-  return facts;
-}
-
-/** The small print under the sets: what the derived numbers mean, for the kinds shown. */
-function footnote(exercises: ExerciseGroup[]): string {
-  return [
-    exercises.some((e) => e.kind === 'strength') &&
-      'Est. 1RM is an estimate (Epley formula) for loaded sets of 1 to 12 reps. Bodyweight exercises add no volume.',
-    exercises.some((e) => e.kind === 'cardio') && 'Speed is the speed entered, or else the distance divided by the time.',
-  ]
-    .filter(Boolean)
-    .join(' ');
 }
 
 function SessionDetail({ id }: { id: number }) {
@@ -153,14 +55,18 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
   const [notes, setNotes] = useState(session.notes ?? '');
   const [exporting, setExporting] = useState(false);
   const exercises = groupByExercise(log);
-  const facts = sessionFacts(session);
+  const facts = sessionFacts(session, log);
+  // A workout logged afterwards (UI-24) has no time of day per set, and can be deleted to log it again.
+  const logged = session.loggedAfterwards;
+  const deletable = logged || !anythingDone(session);
+  const when = `${fmt.dayLong(session.startedAt)}, ${fmt.time(session.startedAt)}${session.endedAt ? ` to ${fmt.time(session.endedAt)}` : ''}`;
 
   async function exportPdf() {
     setExporting(true);
     try {
       const report = await createReport({
         title: session.title,
-        subtitle: `${fmt.dayLong(session.startedAt)}, ${fmt.time(session.startedAt)}${session.endedAt ? ` to ${fmt.time(session.endedAt)}` : ''}. ${sessionStatusLabel(session.status)}.`,
+        subtitle: `${when}. ${sessionStatusLabel(session.status)}${logged ? ', logged afterwards' : ''}.`,
         generatedAt: fmt.dateTime(now),
         demo: session.isDemo,
       });
@@ -168,7 +74,7 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
       if (session.notes) report.paragraph(`Notes: ${session.notes}`);
       for (const ex of exercises) {
         report.heading(ex.name);
-        const table = pdfTable(ex, fmt.time);
+        const table = pdfTable(ex, fmt.time, !logged);
         report.table(table.head, table.rows, { numeric: table.numeric });
       }
       if (exercises.length > 0) report.paragraph(footnote(exercises));
@@ -188,13 +94,11 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
       <header className="mb-6">
         <div className="flex flex-wrap items-center gap-2">
           <SessionStatusBadge status={session.status} />
+          {logged && <Badge tone="outline">Logged afterwards</Badge>}
           {session.isDemo && <DemoBadge />}
         </div>
         <h1 className="display mt-3 text-[40px] sm:text-[52px]">{session.title}</h1>
-        <p className="mt-2 text-[16px] text-ink-2">
-          {fmt.dayLong(session.startedAt)}, {fmt.time(session.startedAt)}
-          {session.endedAt && ` to ${fmt.time(session.endedAt)}`}
-        </p>
+        <p className="mt-2 text-[16px] text-ink-2">{when}</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button icon={<FileDown className="size-5" aria-hidden />} onClick={exportPdf} loading={exporting}>
             Export PDF
@@ -203,7 +107,7 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
             Rename
           </Button>
           <Button onClick={() => setDialog('notes')}>{session.notes ? 'Edit notes' : 'Add notes'}</Button>
-          {session.completedSets === 0 && (
+          {deletable && (
             <Button variant="ghost" className="text-danger" icon={<Trash2 className="size-5" aria-hidden />} onClick={() => setDialog('delete')}>
               Delete
             </Button>
@@ -225,6 +129,12 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
       {session.status === 'cancelled' && (
         <p className="mb-6 rounded-xl bg-sunken px-4 py-3 text-[15px] text-ink-2">This workout was cancelled. Its sets do not count toward progress.</p>
       )}
+      {logged && (
+        <p className="mb-6 rounded-xl bg-sunken px-4 py-3 text-[15px] text-ink-2">
+          This workout was logged after it was done. Its sets count toward progress on its day, without a time of their own. To change a set, delete the workout
+          and log it again.
+        </p>
+      )}
 
       {session.notes && (
         <section className="mb-8">
@@ -241,7 +151,12 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
             <section key={ex.workoutExerciseId} aria-labelledby={`ex-${ex.workoutExerciseId}`}>
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
                 <h2 id={`ex-${ex.workoutExerciseId}`} className="text-[20px] font-bold [font-stretch:82%]">
-                  {ex.name}
+                  <Link
+                    to={`/exercises/${ex.exerciseId}`}
+                    className="inline-flex min-h-11 items-center underline decoration-line-strong underline-offset-4 hover:decoration-ink"
+                  >
+                    {ex.name}
+                  </Link>
                 </h2>
                 <p className="text-[14px] text-ink-2">
                   {[ex.kind !== 'strength' ? EXERCISE_KIND[ex.kind].label : null, ex.muscle, ex.equipment, ex.isBodyweight ? 'bodyweight' : null]
@@ -249,7 +164,7 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
                     .join(', ')}
                 </p>
               </div>
-              <SetTable exercise={ex} time={fmt.time} />
+              <SetTable exercise={ex} time={fmt.time} showTimes={!logged} />
             </section>
           ))}
           <p className="text-[13px] text-ink-2">{footnote(exercises)}</p>
@@ -281,7 +196,11 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
         open={dialog === 'notes'}
         onClose={() => setDialog(null)}
         title="Notes"
-        description="Notes and the name are the only parts of a finished workout that can change."
+        description={
+          logged
+            ? 'Notes and the name are the only parts of a logged workout that can change. To change its sets, delete it and log it again.'
+            : 'Notes and the name are the only parts of a finished workout that can change.'
+        }
         footer={
           <>
             <Button onClick={() => setDialog(null)}>Cancel</Button>
@@ -311,7 +230,7 @@ function Detail({ session, log }: { session: SessionSummary; log: LoggedSet[] })
         }
         pending={remove.isPending}
         title="Delete this workout?"
-        description="No set was done in it, so no results are lost."
+        description={logged ? 'Its sets stop counting toward progress. You can log it again afterwards.' : 'Nothing was done in it, so no results are lost.'}
         confirmLabel="Delete workout"
         tone="danger"
       />
@@ -343,8 +262,9 @@ const SCREEN_COLUMNS: Record<ExerciseKind, ScreenColumn[]> = {
 const resultText = (s: LoggedSet, ex: ExerciseGroup) =>
   ex.kind === 'cardio' && s.durationSeconds !== null ? formatTimed(s.durationSeconds, s.distanceKm) : formatSetValues(s, ex.kind, ex.isBodyweight);
 
-function SetTable({ exercise: ex, time }: { exercise: ExerciseGroup; time: (iso: string) => string }) {
+function SetTable({ exercise: ex, time, showTimes }: { exercise: ExerciseGroup; time: (iso: string) => string; showTimes: boolean }) {
   const columns = SCREEN_COLUMNS[ex.kind];
+  const at = (s: LoggedSet) => (showTimes && s.performedAt ? time(s.performedAt) : null);
   return (
     <table className="w-full border-collapse text-left text-[15px]">
       <thead>
@@ -360,14 +280,16 @@ function SetTable({ exercise: ex, time }: { exercise: ExerciseGroup; time: (iso:
               {c.header}
             </th>
           ))}
-          <th scope="col" className="hidden py-2 text-right font-semibold sm:table-cell">
-            Done at
-          </th>
+          {showTimes && (
+            <th scope="col" className="hidden py-2 text-right font-semibold sm:table-cell">
+              Done at
+            </th>
+          )}
         </tr>
       </thead>
       <tbody>
         {ex.sets.map((s) => {
-          const below = [...columns.filter((c) => !c.phone && c.text(s)).map((c) => `${c.header} ${c.text(s)}`), s.performedAt ? time(s.performedAt) : null];
+          const below = [...columns.filter((c) => !c.phone && c.text(s)).map((c) => `${c.header} ${c.text(s)}`), at(s)];
           return (
             <tr key={s.setId} className="border-b border-line">
               <td className="num py-2.5 pr-3 align-top text-[17px]">{s.setNumber}</td>
@@ -384,7 +306,7 @@ function SetTable({ exercise: ex, time }: { exercise: ExerciseGroup; time: (iso:
                   {c.text(s) ?? <Dash />}
                 </td>
               ))}
-              <td className="num hidden py-2.5 text-right align-top text-ink-2 sm:table-cell">{s.performedAt ? time(s.performedAt) : <Dash />}</td>
+              {showTimes && <td className="num hidden py-2.5 text-right align-top text-ink-2 sm:table-cell">{at(s) ?? <Dash />}</td>}
             </tr>
           );
         })}

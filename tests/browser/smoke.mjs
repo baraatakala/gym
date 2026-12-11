@@ -161,7 +161,23 @@ await check('today', async (page) => {
   await go(page, '/');
   await page.getByRole('link', { name: 'Return to workout' }).waitFor();
   assert((await runningBar(page).count()) === 0, 'Today shows the running-workout bar as well as the panel');
+  // UI-28: the plan's run is counted apart from the 18 sets.
+  await page.getByText('/ 18', { exact: true }).waitFor();
+  await page.getByText('cardio done', { exact: true }).waitFor();
   await snap(page, 'm-today', true);
+});
+
+await check('today-up-next', async (page, state) => {
+  // With no workout running, the plan done longest ago is up next, with its exercises.
+  state.sessions = state.sessions.filter((s) => s.id !== state.activeId);
+  state.wex = state.wex.filter((w) => w.session_id !== state.activeId);
+  await go(page, '/');
+  await page.getByRole('heading', { name: 'Up next' }).waitFor();
+  await page.getByRole('button', { name: 'Start Upper body light' }).waitFor();
+  await page.getByRole('list', { name: 'Other plans' }).getByText('Back + Biceps').waitFor();
+  assert((await page.getByText('Old split').count()) === 0, 'an archived plan is offered on Today');
+  await page.getByRole('link', { name: 'Log a past workout' }).waitFor();
+  await snap(page, 'm-today-up-next', true);
 });
 
 await check('workout', async (page, state) => {
@@ -238,6 +254,11 @@ await check('discard', async (page, state) => {
   const completed = state.sessions.find((s) => s.status === 'completed' && !s.is_demo);
   await go(page, `/history/${completed.id}`);
   assert((await page.getByRole('button', { name: 'Delete', exact: true }).count()) === 0, 'a workout with done sets offers Delete');
+  // UI-28: a run is not a set, but a workout with a done run has results all the same.
+  const run = state.sessions.find((s) => s.title === 'Easy run');
+  await go(page, `/history/${run.id}`);
+  await page.getByRole('button', { name: 'Export PDF' }).waitFor();
+  assert((await page.getByRole('button', { name: 'Delete', exact: true }).count()) === 0, 'a workout with a done run offers Delete');
 });
 
 await check(
@@ -313,10 +334,17 @@ await check('workout-detail', async (page, state) => {
   // A run with a plank: time and distance instead of reps and volume, and the speed of each run.
   const run = state.sessions.filter((s) => s.title === 'Easy run').at(-1).id;
   await go(page, `/history/${run}`);
-  await page.getByText('Timed and cardio', { exact: true }).waitFor();
+  // UI-28: the run counts by its time, the plank's two holds as sets.
+  await page.getByText('Cardio', { exact: true }).waitFor();
+  await page.getByText('Timed holds', { exact: true }).waitFor();
+  const setsDone = await page.locator(`xpath=//dt[starts-with(normalize-space(), 'Sets done')]/following-sibling::dd[1]`).textContent();
+  assert(setsDone === '2', `the run is counted as a set: ${setsDone} sets done`);
   await page.getByText('4.75 km in 27:00').waitFor();
   assert((await page.getByText('Volume', { exact: true }).count()) === 0, 'a workout of only timed and cardio sets shows volume');
   await snap(page, 'm-workout-detail-run', true);
+  await page.getByRole('link', { name: 'Treadmill Run' }).click();
+  await page.waitForURL(/\/exercises\/8$/);
+  await page.getByRole('heading', { name: 'Treadmill Run', level: 1 }).waitFor();
 });
 
 await check('progress', async (page, state) => {
@@ -329,14 +357,129 @@ await check('progress', async (page, state) => {
     .locator('fieldset label:has(input[type="radio"])')
     .evaluateAll((labels) => labels.filter((l) => l.offsetParent !== null).map((l) => l.getBoundingClientRect().height));
   assert(options.length >= 5 && options.every((h) => h >= 44), `segmented options are ${options.join(', ')} px tall, below 44`);
+  // UI-28: four runs of 24 to 27 minutes are cardio time, not sets.
+  const cardio = await page.locator(`xpath=//dt[normalize-space()='Cardio']/following-sibling::dd[1]`).first().textContent();
+  assert(cardio === '1 h 42 min', `Progress shows ${cardio} of cardio, expected 1 h 42 min`);
   await snap(page, 'm-progress', true);
+  // Each exercise's trend, the most trained first; one opens the exercise's own page.
+  const trends = page.getByRole('region', { name: 'Exercises', exact: true });
+  const runRow = trends.getByRole('link', { name: /Treadmill Run/ });
+  await runRow.getByText('Up 0.75 km (+19%)').waitFor();
+  await trends.getByRole('link', { name: /Plank/ }).getByText('No trend yet').waitFor();
   await page.getByRole('button', { name: /More filters/ }).click();
   await snap(page, 'm-progress-filters');
-  const table = page.getByRole('table', { name: 'Personal records per exercise' });
-  await table.scrollIntoViewIfNeeded();
-  await table.locator('xpath=..').evaluate((el) => (el.scrollLeft = 200));
-  await table.locator('xpath=..').screenshot({ path: `${OUT}m-progress-records-scrolled.png` });
+  await page.keyboard.press('Escape');
+  await runRow.click();
+  await page.waitForURL(/\/exercises\/8$/);
+  await page.getByText('Distance per workout, in km.').waitFor();
+  await page.getByText('4 workouts, 1 h 42 min in all, 17.5 km.', { exact: false }).waitFor();
+  await snap(page, 'm-exercise-run', true);
 });
+
+await check('exercise-page', async (page) => {
+  // A strength exercise: its trend in words, its chart and records, every workout with it, and the plans it is in.
+  await go(page, '/exercises');
+  await page.getByRole('link', { name: /^Lat Pulldown/ }).click();
+  await page.waitForURL(/\/exercises\/1$/);
+  await page.getByRole('heading', { name: 'Lat Pulldown', level: 1 }).waitFor();
+  await page.getByText(/^Best est\. 1RM: [\d.]+ kg in the latest workout, up [\d.]+ kg since/).waitFor();
+  await page.getByRole('region', { name: 'In plans' }).getByText('Back + Biceps').waitFor();
+  await page.getByRole('region', { name: 'In plans' }).getByText('Upper body light').waitFor();
+  assert((await page.getByText('(sample)').count()) === 0, "a demo workout is listed among the exercise's workouts");
+  await page.getByRole('button', { name: /^Show all \d+$/ }).waitFor();
+  await snap(page, 'm-exercise', true);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('dialog').getByText('Edit exercise').waitFor();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  // A timed exercise done once has no trend yet (UI-22).
+  await go(page, '/exercises/9');
+  await page.getByText('No trend yet').waitFor();
+  await snap(page, 'm-exercise-one-workout', true);
+  await go(page, '/exercises/999');
+  await page.getByRole('heading', { name: 'Exercise not found' }).waitFor();
+});
+
+await check(
+  'log-past-workout',
+  async (page, state) => {
+    // UI-24: a workout done without the app is logged afterwards, from History, as a finished workout.
+    await go(page, '/history');
+    await page.getByRole('link', { name: 'Log a past workout' }).click();
+    await page.waitForURL(/\/history\/log$/);
+    await page.getByRole('button', { name: 'Save workout' }).click();
+    await page.getByRole('alert').getByText('Enter the time it started.').waitFor();
+    const yesterday = new Date(Date.now() + 4 * 3600_000 - 86_400_000).toISOString().slice(0, 10);
+    await page.getByLabel('Date', { exact: true }).fill(yesterday);
+    await page.getByLabel('Started at', { exact: true }).fill('07:30');
+    await page.getByLabel('Minutes', { exact: true }).fill('50');
+    await page.getByLabel('Plan', { exact: true }).selectOption({ label: 'Upper body light' });
+    await page.getByRole('button', { name: 'Save workout' }).click();
+    await page.getByRole('alert').getByText('Fill in at least one set.').waitFor();
+
+    const lat = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Lat Pulldown' }) });
+    for (const [set, kg, reps] of [
+      ['Set 1', '60', '10'],
+      ['Set 2', '60', '8'],
+    ]) {
+      const group = lat.getByRole('group', { name: set });
+      await group.getByLabel('Weight, kg in kilograms', { exact: true }).fill(kg);
+      await group.getByLabel('Reps', { exact: true }).fill(reps);
+    }
+    // A run added to it: one block of time and distance, no sets.
+    await page.getByRole('button', { name: 'Add exercise', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('radio', { name: /^Treadmill Run/ }).check();
+    await dialog.getByRole('button', { name: 'Add exercise', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    const run = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: /Treadmill Run/ }) });
+    assert((await run.getByText(/^Set \d/).count()) === 0, 'a logged run is called a set');
+    await run.getByLabel('Minutes', { exact: true }).fill('20');
+    await run.getByLabel('Distance, km (optional) in kilometres', { exact: true }).fill('3.5');
+    await snap(page, 'm-log-workout', true);
+    await page.getByRole('button', { name: 'Save workout' }).click();
+    await page.getByText('Workout logged.').waitFor();
+    await page.waitForURL(/\/history\/\d+$/);
+
+    const sent = state.loggedWorkouts.at(-1);
+    assert(
+      sent.p_plan_id === 2 &&
+        sent.p_started_at === `${yesterday}T03:30:00.000Z` &&
+        Date.parse(sent.p_ended_at) - Date.parse(sent.p_started_at) === 50 * 60_000 &&
+        JSON.stringify(sent.p_exercises) ===
+          JSON.stringify([
+            {
+              exercise_id: 1,
+              sets: [
+                { weight_kg: 60, reps: 10 },
+                { weight_kg: 60, reps: 8 },
+              ],
+            },
+            { exercise_id: 8, sets: [{ duration_seconds: 1200, distance_km: 3.5 }] },
+          ]),
+      `the workout was logged as ${JSON.stringify(sent)}`,
+    );
+    await page.getByText('Logged afterwards', { exact: true }).waitFor();
+    await page.getByText('This workout was logged after it was done.', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'Delete', exact: true }).waitFor();
+    assert((await page.getByText('Done at', { exact: true }).count()) === 0, 'a logged workout shows a time for each set');
+    await snap(page, 'm-logged-workout', true);
+
+    // The database refuses a workout that has not ended yet; the form says why, in place.
+    await go(page, '/history/log');
+    // An hour from now on the tracker's clock (Dubai, UTC+4).
+    const later = new Date(Date.now() + 5 * 3600_000).toISOString();
+    await page.getByLabel('Date', { exact: true }).fill(later.slice(0, 10));
+    await page.getByLabel('Started at', { exact: true }).fill(later.slice(11, 16));
+    await page.getByLabel('Minutes', { exact: true }).fill('30');
+    await page.getByLabel('Plan', { exact: true }).selectOption({ label: 'Upper body light' });
+    const first = page.getByRole('group', { name: 'Set 1' }).first();
+    await first.getByLabel('Weight, kg in kilograms', { exact: true }).fill('50');
+    await first.getByLabel('Reps', { exact: true }).fill('10');
+    await page.getByRole('button', { name: 'Save workout' }).click();
+    await page.getByRole('alert').getByText('Only a workout that has already ended can be logged.').waitFor();
+  },
+  { expected: /status of 400/ },
+);
 
 await check('timed-and-cardio', async (page, state) => {
   // UI-26: cardio is one block of time, not sets. It comes filled in from the plan (time, speed, incline), asks for no
@@ -360,7 +503,10 @@ await check('timed-and-cardio', async (page, state) => {
   await field(incline).fill('1.5');
   await field('Distance, km (optional) in kilometres').fill('4.2');
   await snap(page, 'm-workout-cardio');
+  // UI-28: the run is not counted among the sets left.
+  await page.getByText('14 sets and the cardio left').waitFor();
   await current.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByText('14 sets left', { exact: true }).waitFor();
   // Done, so the page moves on to the next exercise with sets left; open the run again to read it.
   await run.getByLabel('1 of 1 done').waitFor();
   await run.getByRole('button', { name: /Treadmill Run/, expanded: false }).click();
@@ -387,17 +533,14 @@ await check('timed-and-cardio', async (page, state) => {
   await settle(page);
   await snap(page, 'm-exercise-timed');
 
-  // Progress: one workout is not a trend (UI-22); a run with distances gets its own chart and records.
-  await go(page, '/progress');
-  const exercise = page.getByRole('combobox', { name: 'Exercise', exact: true });
-  await exercise.selectOption({ label: 'Plank (1 workout)' });
-  await page.getByText('No trend yet').waitFor();
-  await page.getByText('No trend yet').scrollIntoViewIfNeeded();
-  await snap(page, 'm-progress-one-workout');
-  await exercise.selectOption({ label: 'Treadmill Run (4 workouts)' });
-  await page.getByText('Distance per workout, in km.').waitFor();
-  await page.getByRole('table', { name: 'Personal records of timed and cardio exercises' }).waitFor();
-  await snap(page, 'm-progress-cardio', true);
+  // The run's page: its records are cardio's (farthest, fastest, longest), with no sets.
+  await go(page, '/exercises/8');
+  // A record's label shares its element with the record's note and date.
+  await page.locator('dt', { hasText: /^Farthest/ }).waitFor();
+  await page.locator('dt', { hasText: /^Fastest/ }).waitFor();
+  const summary = await page.getByText(/^4 workouts, /).textContent();
+  assert(!/\bsets?\b/.test(summary), `the run is counted in sets on its page: ${summary}`);
+  await snap(page, 'm-exercise-cardio', true);
 });
 
 await check('plan-cardio', async (page, state) => {
@@ -466,14 +609,6 @@ await check(
     await page.mouse.move(column.x + column.width * 0.75, column.y + column.height * 0.5);
     await page.waitForTimeout(150);
     await charts.nth(0).screenshot({ path: `${OUT}d-progress-column-hover.png` });
-    await charts.nth(1).scrollIntoViewIfNeeded();
-    const line = await charts.nth(1).boundingBox();
-    await page.mouse.move(line.x + line.width * 0.5, line.y + line.height * 0.5);
-    await page.waitForTimeout(150);
-    await page.screenshot({
-      path: `${OUT}d-progress-line-hover.png`,
-      clip: { x: line.x - 10, y: line.y - 40, width: line.width + 20, height: line.height + 60 },
-    });
     await page.getByRole('button', { name: 'Show table' }).first().click();
     await page
       .getByRole('button', { name: /Volume \(kg\)/ })
@@ -481,6 +616,20 @@ await check(
       .click();
     const section = await page.locator('section').nth(0).boundingBox();
     await page.screenshot({ path: `${OUT}d-progress-table.png`, clip: { x: section.x - 24, y: section.y, width: section.width + 48, height: 320 } });
+    await go(page, '/exercises/1');
+    await snap(page, 'd-exercise', true);
+    const line = await page.locator('svg[role="img"]').first().boundingBox();
+    await page.mouse.move(line.x + line.width * 0.5, line.y + line.height * 0.5);
+    await page.waitForTimeout(150);
+    await page.screenshot({
+      path: `${OUT}d-exercise-line-hover.png`,
+      clip: { x: line.x - 10, y: line.y - 40, width: line.width + 20, height: line.height + 60 },
+    });
+    await go(page, '/history/log');
+    await page.getByLabel('Plan', { exact: true }).selectOption({ label: 'Back + Biceps' });
+    await snap(page, 'd-log-workout', true);
+    await go(page, '/plans');
+    await snap(page, 'd-plans', true);
   },
   { mobile: false },
 );
@@ -499,6 +648,10 @@ await check(
     await snap(page, 'm-plan-editor-dark', true);
     await go(page, '/progress');
     await snap(page, 'm-progress-dark');
+    await go(page, '/exercises/8');
+    await snap(page, 'm-exercise-dark', true);
+    await go(page, '/history/log');
+    await snap(page, 'm-log-workout-dark');
   },
   { dark: true },
 );

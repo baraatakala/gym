@@ -21,7 +21,7 @@ The database schema is defined only by `supabase/migrations`. Every migration ha
 
 ## Ledger
 
-All thirteen migrations are applied to production (project `ehbwuqtkzwloffvbebco`). Checked against
+All fifteen migrations are applied to production (project `ehbwuqtkzwloffvbebco`). Checked against
 `list_migrations` on 2026-12-11.
 
 | # | Version | Name | What it does | Down script | Production |
@@ -39,6 +39,8 @@ All thirteen migrations are applied to production (project `ehbwuqtkzwloffvbebco
 | 11 | `20261210195827` | `timed_and_cardio_sets` | `exercises.kind` (strength, timed or cardio; fixed once the exercise is used), `workout_sets.duration_seconds` and `distance_km`, the trigger `workout_sets_measure_guard` (a set records only its exercise's measure), and time, distance and speed in the views. | Refuses while any timed or cardio exercise, or any set with a time or distance, exists; otherwise restores the previous schema exactly. | Applied 2026-12-10 |
 | 12 | `20261210200256` | `tidy_exercise_names_and_muscles` | Data only (UI-23): capitalised exercise names, no final full stops, standard muscle groups, one detail kept as a note. Approved by the owner. | Restores the old names and muscles of the rows still as the migration left them. | Applied 2026-12-10 |
 | 13 | `20261210220337` | `cardio_time_speed_and_incline` | UI-26: `workout_sets.speed_kmh` and `incline_percent` (cardio only); `target_duration_seconds`, `target_speed_kmh` and `target_incline_percent` on plan and workout exercises (cardio only, by the trigger `guard_cardio_targets`); a plan's cardio is one set; `start_workout_from_plan` copies the targets; an exercise in a plan keeps its kind; `workout_set_log` gives the entered (else derived) speed, the incline and the speed as entered; `workout_plan_overview` counts cardio by time. | Refuses while any set has a speed or incline, or any plan or workout exercise a target; otherwise restores the previous schema exactly. | Applied 2026-12-11 |
+| 14 | `20261211103154` | `count_cardio_apart_from_sets` | UI-28: `workout_session_overview` counts the sets of strength and timed exercises only, and blocks of cardio apart (`completed_cardio`, `skipped_cardio`, `remaining_cardio`, appended). Nothing stored changes. | Recreates the previous view exactly, with its comment and grants. No data is touched. | Applied 2026-12-11 |
+| 15 | `20261211103318` | `log_past_workouts` | UI-24: `workout_sessions.logged_afterwards`; `log_past_workout(title, plan, start, end, notes, exercises)` saves a finished workout in one transaction under a live workout's rules; while it runs, the guards let exactly that insert, and writes to that one workout, through (a marker for its own transaction, which the Data API cannot set); a logged workout can be deleted; the overview gains `logged_afterwards`. No stored row changes. | Refuses while any workout logged afterwards exists (their set times would then read as real); otherwise restores the previous guards, view and table exactly. | Applied 2026-12-11 |
 
 Each finding is explained in [AUDIT_LEDGER.md](AUDIT_LEDGER.md).
 
@@ -71,6 +73,11 @@ Each finding is explained in [AUDIT_LEDGER.md](AUDIT_LEDGER.md).
   plan or workout held cardio yet, so no row changed. The file was written as `20261210210441_…` and renamed to the
   recorded `20261210220337_…`; the live fingerprint was refreshed, and the types generated from production were
   identical to the edited `database.types.ts`.
+- **2026-12-11, 14:31 and 14:33 Dubai time.** Migrations 14 (UI-28) and 15 (UI-24) were applied the same way after
+  the owner approved them. Production held one real workout and no cardio set, so no count the owner had seen
+  changed, and no stored row changed. The files were written as `20261211093000_…` and `20261211100000_…` and
+  renamed to the recorded `20261211103154_…` and `20261211103318_…`. The live fingerprint was refreshed (only its
+  columns, functions and views changed), and the types generated from production match `database.types.ts`.
 
 ## Adding a migration
 

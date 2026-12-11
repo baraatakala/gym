@@ -9,6 +9,7 @@ import { hasTarget, suggestSet, toDraft, validateSetDraft, type SetDraft, type S
 import { Button, IconButton } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { SetInputs } from './SetEditor';
+import { RestClock, Stopwatch, type RestFrom } from './SetTimers';
 
 export interface WorkoutActions {
   completeSet: (exercise: WorkoutExercise, set: WorkoutSet, values: SetValues) => void;
@@ -34,9 +35,11 @@ interface Props {
   /** Paused: everything is read-only until the workout resumes. */
   locked: boolean;
   actions: WorkoutActions;
+  /** Where the rest clock of the current set counts from; none, no clock. */
+  rest?: RestFrom;
 }
 
-export function ExerciseBlock({ exercise, number, expanded, onExpand, last, locked, actions }: Props) {
+export function ExerciseBlock({ exercise, number, expanded, onExpand, last, locked, actions, rest }: Props) {
   const fmt = useFormatters();
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -89,7 +92,7 @@ export function ExerciseBlock({ exercise, number, expanded, onExpand, last, lock
                 ) : set.status === 'skipped' ? (
                   <SkippedSetRow key={set.id} set={set} name={setName(kind, set.setNumber, sets.length)} locked={locked} actions={actions} />
                 ) : set.id === current?.id ? (
-                  <CurrentSet key={set.id} exercise={exercise} set={set} last={last} locked={locked} actions={actions} />
+                  <CurrentSet key={set.id} exercise={exercise} set={set} last={last} locked={locked} actions={actions} rest={rest} />
                 ) : (
                   <PlannedSetRow key={set.id} set={set} name={setName(kind, set.setNumber, sets.length)} />
                 ),
@@ -319,12 +322,14 @@ function CurrentSet({
   last,
   locked,
   actions,
+  rest,
 }: {
   exercise: WorkoutExercise;
   set: WorkoutSet;
   last: PreviousPerformance | undefined;
   locked: boolean;
   actions: WorkoutActions;
+  rest?: RestFrom;
 }) {
   const { source, ...suggested } = suggestSet(exercise, set, last);
   const { kind } = exercise.exercise;
@@ -334,10 +339,23 @@ function CurrentSet({
   const [error, setError] = useState<string | null>(null);
   const draft: SetDraft = { ...suggested, ...edits };
   const pending = actions.pendingSetId === set.id;
+  // A hold or a run can be timed here; the time goes into the inputs when it stops.
+  const [timerFrom, setTimerFrom] = useState<number | null>(null);
+
+  /** Stops the timer and puts its time in the inputs; returns that time as input text. */
+  const stopTimer = (): Partial<SetDraft> => {
+    if (timerFrom === null) return {};
+    const seconds = Math.max(1, Math.round((Date.now() - timerFrom) / 1000));
+    const time = { minutes: String(Math.floor(seconds / 60)), seconds: String(seconds % 60) };
+    setTimerFrom(null);
+    setEdits((e) => ({ ...e, ...time }));
+    return time;
+  };
 
   const done = () => {
     if (locked || pending) return;
-    const result = validateSetDraft(kind, draft);
+    // Done while the timer runs records the time so far.
+    const result = validateSetDraft(kind, { ...draft, ...stopTimer() });
     if (!result.ok) return setError(result.error);
     setError(null);
     actions.completeSet(exercise, set, result.values);
@@ -346,9 +364,19 @@ function CurrentSet({
   return (
     <li className="my-1 flex flex-col gap-3 rounded-xl border-2 border-now bg-now-soft p-3 sm:p-4" aria-label={`${name ?? exercise.exercise.name}, current`}>
       {(name || source) && (
-        <div className="flex items-baseline justify-between gap-3">
-          {name && <p className="text-[17px] font-bold">{name}</p>}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <div className="flex items-baseline gap-4">
+            {name && <p className="text-[17px] font-bold">{name}</p>}
+            {/* A strength set has no timer row: its rest shows beside the set's name. */}
+            {kind === 'strength' && rest && !locked && <RestClock rest={rest} />}
+          </div>
           {source && <p className="text-[13px] text-ink-2">{SOURCE_TEXT[source]}</p>}
+        </div>
+      )}
+      {kind !== 'strength' && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Stopwatch startedAt={timerFrom} onStart={() => setTimerFrom(Date.now())} onStop={stopTimer} disabled={locked || pending} />
+          {rest && !locked && <RestClock rest={rest} />}
         </div>
       )}
       <SetInputs

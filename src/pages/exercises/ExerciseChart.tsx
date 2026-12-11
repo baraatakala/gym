@@ -1,30 +1,16 @@
 import { useFormatters } from '@/data/settings';
 import type { ExerciseRecord, ExerciseSession } from '@/lib/analytics';
 import { dateInZone, type ISODate } from '@/lib/dates';
-import { plural } from '@/lib/format';
-import { SelectField } from '@/components/ui/fields';
 import { DataTable } from '@/components/DataTable';
 import { ChartFrame } from '@/components/charts/ChartFrame';
 import { LineChart, type LineSeries } from '@/components/charts/LineChart';
 import { exerciseView } from './exerciseView';
-import { DASH } from './shared';
 
 const COLORS = ['var(--series-1)', 'var(--series-2)'];
+const DASH = '–';
 
 /** One exercise over time: a line chart, its records and a workout-by-workout table. */
-export function ExerciseProgress({
-  records,
-  selected,
-  history,
-  busy,
-  onSelect,
-}: {
-  records: ExerciseRecord[];
-  selected: ExerciseRecord;
-  history: ExerciseSession[];
-  busy: boolean;
-  onSelect: (id: number) => void;
-}) {
+export function ExerciseChart({ selected, history, busy }: { selected: ExerciseRecord; history: ExerciseSession[]; busy: boolean }) {
   const fmt = useFormatters();
   const view = exerciseView(selected);
   const points = history.map((h) => ({ x: Date.parse(h.startedAt), title: fmt.dayYear(h.startedAt) }));
@@ -37,18 +23,9 @@ export function ExerciseProgress({
 
   return (
     <ChartFrame
-      title={`${selected.name} over time`}
+      title="Over time"
       description={view.description}
       busy={busy}
-      controls={
-        <SelectField label="Exercise" value={selected.exerciseId} onChange={(e) => onSelect(Number(e.target.value))} fieldClassName="w-72 max-w-full">
-          {records.map((r) => (
-            <option key={r.exerciseId} value={r.exerciseId}>
-              {r.name} ({plural(r.sessions, 'workout')})
-            </option>
-          ))}
-        </SelectField>
-      }
       table={
         <DataTable
           caption={`${selected.name}, workout by workout`}
@@ -75,8 +52,8 @@ export function ExerciseProgress({
             <p className="text-[17px] font-semibold">No trend yet</p>
             <p className="mt-1 max-w-prose text-[15px] text-ink-2">
               {history.length === 0
-                ? 'No completed sets of this exercise in this range.'
-                : `A trend needs at least two workouts with ${selected.name}, and this range has one, on ${fmt.calendar(history[0]!.date)}. Its results are listed here; the chart starts after the next one.`}
+                ? 'No completed sets of this exercise yet.'
+                : `A trend needs at least two workouts with ${selected.name}, and so far there is one, on ${fmt.calendar(history[0]!.date)}. Its results are listed below; the chart starts after the next one.`}
             </p>
           </div>
         ) : (

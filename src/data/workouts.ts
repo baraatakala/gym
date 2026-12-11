@@ -61,10 +61,14 @@ export function toSessionSummary(r: OverviewRow, fetchedAt: number): SessionSumm
     completedSets: r.completed_sets ?? 0,
     skippedSets: r.skipped_sets ?? 0,
     remainingSets: r.remaining_sets ?? 0,
+    completedCardio: r.completed_cardio ?? 0,
+    skippedCardio: r.skipped_cardio ?? 0,
+    remainingCardio: r.remaining_cardio ?? 0,
     totalReps: r.total_reps ?? 0,
     volumeKg: Number(r.volume_kg ?? 0),
     timedSeconds: r.timed_seconds ?? 0,
     distanceKm: Number(r.distance_km ?? 0),
+    loggedAfterwards: r.logged_afterwards ?? false,
   };
 }
 

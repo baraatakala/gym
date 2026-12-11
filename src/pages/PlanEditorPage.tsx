@@ -181,15 +181,10 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
                       <div className="flex flex-col gap-3 pl-11">
                         <CardioTargetInputs draft={item.draft} onChange={(patch) => update(item.key, { draft: { ...item.draft, ...patch } })} />
                         {!target.ok && <p className="text-[14px] text-danger">{target.error}</p>}
-                        <TextField
-                          label="Note (optional)"
-                          value={item.notes ?? ''}
-                          maxLength={500}
-                          onChange={(e) => update(item.key, { notes: e.target.value || null })}
-                        />
+                        <ItemNote exercise={label} value={item.notes} onChange={(notes) => update(item.key, { notes })} className="-ml-3" />
                       </div>
                     ) : (
-                      <div className="grid gap-3 pl-11 sm:grid-cols-[11rem_minmax(0,1fr)]">
+                      <div className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)] items-end gap-3 pl-11">
                         <div>
                           <Stepper
                             label="Sets"
@@ -203,12 +198,7 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
                             <p className="mt-1 text-[14px] text-danger">1 to 20 sets.</p>
                           )}
                         </div>
-                        <TextField
-                          label="Note (optional)"
-                          value={item.notes ?? ''}
-                          maxLength={500}
-                          onChange={(e) => update(item.key, { notes: e.target.value || null })}
-                        />
+                        <ItemNote exercise={label} value={item.notes} onChange={(notes) => update(item.key, { notes })} />
                       </div>
                     )}
                   </li>
@@ -257,5 +247,41 @@ function PlanForm({ initial }: { initial: PlanDetail | null }) {
         tone="danger"
       />
     </div>
+  );
+}
+
+/**
+ * A note for one exercise of the plan: a field once asked for, or when it already has one, so the list stays short.
+ * Beside the sets, it takes the whole row on a phone once it opens.
+ */
+function ItemNote({
+  exercise,
+  value,
+  onChange,
+  className,
+}: {
+  exercise: string;
+  value: string | null;
+  onChange: (value: string | null) => void;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(value !== null);
+  if (!open) {
+    return (
+      <div className={className}>
+        <Button variant="ghost" aria-label={`Add a note to ${exercise}`} onClick={() => setOpen(true)}>
+          Add note
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <TextField
+      label="Note (optional)"
+      value={value ?? ''}
+      maxLength={500}
+      onChange={(e) => onChange(e.target.value || null)}
+      fieldClassName="col-span-2 sm:col-span-1"
+    />
   );
 }

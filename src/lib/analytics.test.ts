@@ -1,19 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  breakdown,
-  exerciseHistory,
-  listTotals,
-  notCountedNote,
-  periodSeries,
-  personalRecords,
-  sortBy,
-  summarize,
-  timedNote,
-  toSetRow,
-  weightStats,
-  type SetLogView,
-  type SetRow,
-} from './analytics';
+import { breakdown, exerciseHistory, periodSeries, personalRecords, sortBy, summarize, toSetRow, weightStats, type SetLogView, type SetRow } from './analytics';
 import type { ISODate } from './dates';
 
 let nextId = 1;
@@ -39,6 +25,8 @@ const row = (over: Partial<SetRow> = {}): SetRow => ({
   volumeKg: 500,
   e1rmKg: 66.7,
   speedKmh: null,
+  enteredSpeedKmh: null,
+  inclinePercent: null,
   isDemo: false,
   ...over,
 });
@@ -68,6 +56,8 @@ describe('toSetRow', () => {
     duration_seconds: null,
     distance_km: null,
     speed_kmh: null,
+    entered_speed_kmh: null,
+    incline_percent: null,
   };
 
   it('narrows a complete view row', () => {
@@ -94,6 +84,8 @@ describe('summarize', () => {
       workouts: 1,
       completedSets: 2,
       skippedSets: 2,
+      completedCardio: 0,
+      cardioSeconds: 0,
       reps: 18,
       volumeKg: 980,
       timedSeconds: 0,
@@ -114,6 +106,8 @@ describe('summarize', () => {
       workouts: 0,
       completedSets: 0,
       skippedSets: 0,
+      completedCardio: 0,
+      cardioSeconds: 0,
       reps: 0,
       volumeKg: 0,
       timedSeconds: 0,
@@ -135,7 +129,7 @@ describe('periodSeries', () => {
     expect(series.map((p) => p.start)).toEqual(['2026-11-16', '2026-11-23', '2026-11-30']);
     expect(series.map((p) => p.sets)).toEqual([1, 0, 1]);
     expect(series.map((p) => p.volumeKg)).toEqual([500, 0, 300]);
-    expect(series[1]).toEqual({ start: '2026-11-23', volumeKg: 0, sets: 0, reps: 0, workouts: 0 });
+    expect(series[1]).toEqual({ start: '2026-11-23', volumeKg: 0, sets: 0, reps: 0, workouts: 0, cardioSeconds: 0, distanceKm: 0 });
   });
 
   it('starts an open-ended range at the earliest completed set', () => {
@@ -239,9 +233,42 @@ describe('timed and cardio sets', () => {
   const plank = (over: Partial<SetRow> = {}) => row({ exerciseId: 30, exerciseName: 'Plank', muscle: 'Core', kind: 'timed', ...noLoad, ...over });
   const on = (sessionId: number, date: ISODate) => ({ sessionId, sessionDate: date, sessionStartedAt: `${date}T05:00:00Z` });
 
-  it('summarize adds up their time and distance, and no reps or volume', () => {
-    const rows = [run({ durationSeconds: 1800, distanceKm: 5, speedKmh: 10 }), plank({ durationSeconds: 60 }), row(), skipped({ ...on(1, '2026-12-01') })];
-    expect(summarize(rows)).toMatchObject({ completedSets: 3, reps: 10, volumeKg: 500, timedSeconds: 1860, distanceKm: 5 });
+  it('summarize adds up their time and distance, and no reps or volume; UI-28: a run is not a set', () => {
+    const rows = [
+      run({ durationSeconds: 1800, distanceKm: 5, speedKmh: 10 }),
+      plank({ durationSeconds: 60 }),
+      row(),
+      skipped({ ...on(1, '2026-12-01') }),
+      run({ status: 'skipped', ...on(1, '2026-12-01') }),
+    ];
+    expect(summarize(rows)).toMatchObject({
+      workouts: 1,
+      completedSets: 2,
+      skippedSets: 1,
+      completedCardio: 1,
+      cardioSeconds: 1800,
+      reps: 10,
+      volumeKg: 500,
+      timedSeconds: 1860,
+      distanceKm: 5,
+    });
+    // A workout of only cardio is a workout.
+    expect(summarize([run({ durationSeconds: 1200 })])).toMatchObject({ workouts: 1, completedSets: 0, completedCardio: 1 });
+  });
+
+  it('UI-28: periodSeries counts sets without the cardio, and adds up the cardio time and distance per period', () => {
+    const rows = [
+      run({ ...on(1, '2026-12-01'), durationSeconds: 1800, distanceKm: 5 }),
+      row({ ...on(1, '2026-12-01') }),
+      plank({ ...on(2, '2026-12-03'), durationSeconds: 60 }),
+    ];
+    expect(periodSeries(rows, 'week', { from: '2026-11-30', to: '2026-12-06' })).toEqual([
+      { start: '2026-11-30', volumeKg: 500, sets: 2, reps: 10, workouts: 2, cardioSeconds: 1800, distanceKm: 5 },
+    ]);
+  });
+
+  it('UI-28: breakdown has no cardio: it counts sets', () => {
+    expect(breakdown([run({ durationSeconds: 1800 }), row()], 'exercise').map((g) => [g.label, g.sets])).toEqual([['Lat Pulldown', 1]]);
   });
 
   it('personal records: the longest, farthest and fastest set, and no weight or rep records', () => {
@@ -342,36 +369,5 @@ describe('weightStats', () => {
 
   it('is null without readings', () => {
     expect(weightStats([])).toBeNull();
-  });
-});
-
-describe('History totals', () => {
-  const listed = (status: string, completedSets: number, timedSeconds = 0, distanceKm = 0) => ({
-    status,
-    completedSets,
-    totalReps: completedSets * 10,
-    volumeKg: completedSets * 500,
-    timedSeconds,
-    distanceKm,
-  });
-
-  it('UI-17, UI-19: count completed and timed-out workouts with a set done, as Progress does', () => {
-    const t = listTotals([listed('completed', 3), listed('expired', 2), listed('cancelled', 4), listed('expired', 0)]);
-    expect(t).toEqual({ workouts: 2, sets: 5, reps: 50, volume: 2500, timedSeconds: 0, distanceKm: 0, cancelled: 1, empty: 1 });
-  });
-
-  it('adds up the time and distance of timed and cardio sets, and says so only when there are any', () => {
-    const t = listTotals([listed('completed', 2, 1800, 5.1), listed('completed', 1, 1500, 4.2), listed('cancelled', 1, 600, 2)]);
-    expect(t).toMatchObject({ timedSeconds: 3300, distanceKm: 9.3 });
-    expect(timedNote(t)).toBe(', 55 min timed and cardio, 9.3 km');
-    expect(timedNote({ timedSeconds: 90, distanceKm: 0 })).toBe(', 2 min timed and cardio');
-    expect(timedNote(listTotals([listed('completed', 3)]))).toBe('');
-  });
-
-  it('says what is listed but not counted', () => {
-    expect(notCountedNote(listTotals([listed('completed', 1)]))).toBe('');
-    expect(notCountedNote(listTotals([listed('completed', 1), listed('cancelled', 2)]))).toBe(', plus 1 cancelled (not counted)');
-    expect(notCountedNote(listTotals([listed('expired', 0), listed('expired', 0)]))).toBe(', plus 2 with no set done (not counted)');
-    expect(notCountedNote(listTotals([listed('cancelled', 0), listed('expired', 0)]))).toBe(', plus 1 cancelled and 1 with no set done (not counted)');
   });
 });
